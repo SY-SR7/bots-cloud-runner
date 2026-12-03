@@ -16,6 +16,11 @@ const GITHUB_GIST_ID = (process.env.GIST_ID || process.env.GITHUB_GIST_ID || "b9
 const GITHUB_REPOSITORY = (process.env.GITHUB_REPOSITORY || "SY-SR7/macbook-cloud-runner").trim();
 const SHIFT_MINUTES = Math.max(10, parseInt(process.env.SHIFT_MINUTES || "25", 10) || 25);
 const BASE_SCAN_SECONDS = Math.max(45, parseInt(process.env.SCAN_INTERVAL_SECONDS || "55", 10) || 55);
+const MAX_FRESH_AD_AGE_MINUTES = 180; // Only live ads posted within the last 3 hours
+
+let isShuttingDown = false;
+const globalDeliveredByChat = {};
+const globalFingerprintsByChat = {};
 
 const DATA_DIR = path.join(__dirname, "data");
 if (!fs.existsSync(DATA_DIR)) {
@@ -68,9 +73,10 @@ function sleep(ms) {
 }
 
 const USER_AGENTS = [
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
 ];
 
 function getHeaders() {
@@ -83,8 +89,99 @@ function getHeaders() {
   };
 }
 
-function parseArticlesFromSearchHtml(html) {
+function getBerlinNowParts() {
+  const fmt = new Intl.DateTimeFormat("de-DE", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(new Date())) {
+    parts[p.type] = p.value;
+  }
+  const hour = parseInt(parts.hour, 10) % 24;
+  const minute = parseInt(parts.minute, 10);
+  const todayStr = `${parts.day}.${parts.month}.${parts.year}`;
+
+  const d = new Date(Date.UTC(parseInt(parts.year, 10), parseInt(parts.month, 10) - 1, parseInt(parts.day, 10)));
+  d.setUTCDate(d.getUTCDate() - 1);
+  const yesterdayStr = `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.${d.getUTCFullYear()}`;
+
+  return { todayStr, yesterdayStr, hour, minute, totalMinutes: hour * 60 + minute };
+}
+
+function isSnippetDateFresh(dateText, maxAgeMinutes = MAX_FRESH_AD_AGE_MINUTES) {
+  if (!dateText || !dateText.trim()) {
+    // Paid Top-Anzeige omits date in snippet; must verify via detail page (#viewad-extra-info)
+    return { fresh: true, needsDetailDate: true };
+  }
+  const berlin = getBerlinNowParts();
+  const clean = dateText.trim();
+
+  const heuteMatch = clean.match(/heute[,:\s]+(\d{1,2}):(\d{2})/i);
+  if (heuteMatch) {
+    const adMins = parseInt(heuteMatch[1], 10) * 60 + parseInt(heuteMatch[2], 10);
+    const ageMins = berlin.totalMinutes - adMins;
+    if (ageMins > maxAgeMinutes) {
+      return { fresh: false, reason: `Ad is ${ageMins}m old (${clean})` };
+    }
+    return { fresh: true, needsDetailDate: false };
+  }
+
+  const gesternMatch = clean.match(/gestern[,:\s]+(\d{1,2}):(\d{2})/i);
+  if (gesternMatch) {
+    const adMins = parseInt(gesternMatch[1], 10) * 60 + parseInt(gesternMatch[2], 10);
+    const ageMins = (1440 - adMins) + berlin.totalMinutes;
+    if (ageMins <= maxAgeMinutes) {
+      return { fresh: true, needsDetailDate: false };
+    }
+    return { fresh: false, reason: `Yesterday's ad (${clean})` };
+  }
+
+  const calMatch = clean.match(/(\d{2}\.\d{2}\.\d{4})/);
+  if (calMatch) {
+    const dStr = calMatch[1];
+    if (dStr === berlin.todayStr) return { fresh: true, needsDetailDate: false };
+    if (dStr === berlin.yesterdayStr && berlin.totalMinutes <= 120) return { fresh: true, needsDetailDate: false };
+    return { fresh: false, reason: `Old calendar date (${dStr})` };
+  }
+
+  return { fresh: true, needsDetailDate: true };
+}
+
+function isDetailDateFresh(postedDate) {
+  if (!postedDate) return { fresh: true };
+  const berlin = getBerlinNowParts();
+  if (postedDate === berlin.todayStr) return { fresh: true };
+  if (postedDate === berlin.yesterdayStr && berlin.totalMinutes <= 120) return { fresh: true };
+  return { fresh: false, reason: `Detail creation date is old (${postedDate}, today is ${berlin.todayStr})` };
+}
+
+function buildDealFingerprint(itemData) {
+  const normTitle = String(itemData.title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9äöüß]+/gi, " ")
+    .trim();
+  const price = String(itemData.price || 0);
+  const plzMatch = String(itemData.locationStr || "").match(/\b(\d{5})\b/);
+  const locKey = plzMatch
+    ? plzMatch[1]
+    : String(itemData.locationStr || "").toLowerCase().replace(/\([^)]*\)/g, "").trim().slice(0, 24);
+  return `${normTitle}|${price}|${locKey}`;
+}
+
+function parseArticlesFromSearchHtml(rawHtml) {
   const results = [];
+  if (!rawHtml) return results;
+
+  // Exclude Kleinanzeigen's "Alternative Anzeigen in der Umgebung" fallback block
+  const altSplit = rawHtml.search(/id="srchrslt-adtable-altads"|Alternative Anzeigen in der Umgebung/i);
+  const html = altSplit !== -1 ? rawHtml.slice(0, altSplit) : rawHtml;
+
   const articleRegex = /<article\b[^>]*data-adid="(\d+)"[\s\S]*?<\/article>/gi;
   let m;
 
@@ -125,13 +222,11 @@ function parseArticlesFromSearchHtml(html) {
     // Robust multi-tier price parser for modern & legacy Kleinanzeigen HTML
     let priceText = "";
 
-    // 1. Modern classes (text-title3, font-strong, text-secondary)
     const modernPriceMatch = articleHtml.match(/<p\b[^>]*class="[^"]*(?:text-title|font-strong|price-shipping)[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
     if (modernPriceMatch && (modernPriceMatch[1].includes("€") || modernPriceMatch[1].includes("VB"))) {
       priceText = cleanText(modernPriceMatch[1]);
     }
 
-    // 2. Direct HTML tag containing euro symbol and digits
     if (!priceText) {
       const euroTagMatch = articleHtml.match(/<[a-z0-9]+\b[^>]*>([^<]*\d[\d\.,\s]*€[^<]*)<\/[a-z0-9]+>/i);
       if (euroTagMatch) {
@@ -139,29 +234,38 @@ function parseArticlesFromSearchHtml(html) {
       }
     }
 
-    // 3. Legacy price-shipping class
     if (!priceText) {
       const legacyMatch = articleHtml.match(/<p\b[^>]*class="[^"]*aditem-main--middle--price-shipping--price[^"]*"[^>]*>([\s\S]*?)<\/p>/i) ||
         articleHtml.match(/class="[^"]*price[^"]*"[^>]*>([\s\S]*?)<\//i);
       if (legacyMatch) priceText = cleanText(legacyMatch[1]);
     }
 
-    // 4. Any explicit Euro pattern within the article
     if (!priceText) {
       const anyEuro = articleHtml.match(/(\d{2,5}(?:[\.,]\d{2})?\s*€(?:\s*VB)?)/i);
       if (anyEuro) priceText = anyEuro[1].trim();
     }
 
-    // Robust location extraction (Modern Tailwind SVG -> Legacy class -> span)
+    // Robust location extraction including "(XX km)" distance span
     let locationText = "";
-    const locSvgMatch = articleHtml.match(/data-title="locationOutline"[\s\S]*?<\/svg>\s*<span>([\s\S]*?)<\/span>/i);
-    if (locSvgMatch) {
-      locationText = cleanText(locSvgMatch[1]);
+    const locAfterSvg = articleHtml.match(/data-title="locationOutline"[\s\S]*?<\/svg>([\s\S]*?)<\/div>/i);
+    if (locAfterSvg) {
+      locationText = cleanText(locAfterSvg[1]);
     }
     if (!locationText) {
       const locMatch = articleHtml.match(/<div\b[^>]*class="[^"]*aditem-main--top--left[^"]*"[^>]*>([\s\S]*?)<\/div>/i) ||
         articleHtml.match(/<span\b[^>]*class="[^"]*(?:location|city)[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
       if (locMatch) locationText = cleanText(locMatch[1]);
+    }
+
+    // Extract snippet listing date/time (calendarOutline -> legacy top--right)
+    let dateText = "";
+    const calAfterSvg = articleHtml.match(/data-title="calendarOutline"[\s\S]*?<\/svg>([\s\S]*?)<\/div>/i);
+    if (calAfterSvg) {
+      dateText = cleanText(calAfterSvg[1]);
+    }
+    if (!dateText) {
+      const legacyDateMatch = articleHtml.match(/<div\b[^>]*class="[^"]*aditem-main--top--right[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+      if (legacyDateMatch) dateText = cleanText(legacyDateMatch[1]);
     }
 
     const descMatch = articleHtml.match(/<p\b[^>]*class="[^"]*aditem-main--middle--description[^"]*"[^>]*>([\s\S]*?)<\/p>/i) ||
@@ -175,6 +279,7 @@ function parseArticlesFromSearchHtml(html) {
         adUrl,
         priceText,
         locationText,
+        dateText,
         snippetDesc
       });
     }
@@ -184,10 +289,10 @@ function parseArticlesFromSearchHtml(html) {
 }
 
 async function fetchFullDetails(adUrl) {
-  if (!adUrl) return { description: "", images: [], price: null };
+  if (!adUrl) return { description: "", images: [], price: null, location: "", postedDate: "" };
   try {
     const resp = await fetch(adUrl, { headers: getHeaders() });
-    if (!resp.ok) return { description: "", images: [], price: null };
+    if (!resp.ok) return { description: "", images: [], price: null, location: "", postedDate: "" };
     const html = await resp.text();
     const descMatch = html.match(/id="viewad-description-text"[^>]*>([\s\S]*?)<\/p>/i) ||
       html.match(/class="[^"]*viewad-description[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
@@ -197,7 +302,6 @@ async function fetchFullDetails(adUrl) {
     const uniqueBase = [...new Set(imgMatches)];
     const images = uniqueBase.map(u => `${u}?rule=$_59.JPG`);
 
-    // Backup price from detail page if search snippet didn't have it
     let price = null;
     const priceDetailMatch = html.match(/id="viewad-price"[^>]*>([\s\S]*?)<\/span>/i) ||
       html.match(/class="[^"]*viewad-price[^"]*"[^>]*>([\s\S]*?)<\//i) ||
@@ -207,7 +311,6 @@ async function fetchFullDetails(adUrl) {
       if (numOnly) price = parseInt(numOnly, 10);
     }
 
-    // Extract location from detail page if snippet was missing it
     let location = "";
     const locDetailMatch = html.match(/id="viewad-locality"[^>]*>([\s\S]*?)<\//i) ||
       html.match(/class="[^"]*viewad-locality[^"]*"[^>]*>([\s\S]*?)<\//i) ||
@@ -216,9 +319,16 @@ async function fetchFullDetails(adUrl) {
       location = cleanText(locDetailMatch[1]);
     }
 
-    return { description, images, price, location };
+    // Extract exact creation date (DD.MM.YYYY) from #viewad-extra-info
+    let postedDate = "";
+    const extraDateMatch = html.match(/id="viewad-extra-info"[\s\S]*?(\d{2}\.\d{2}\.\d{4})/i);
+    if (extraDateMatch) {
+      postedDate = extraDateMatch[1];
+    }
+
+    return { description, images, price, location, postedDate };
   } catch (e) {
-    return { description: "", images: [], price: null, location: "" };
+    return { description: "", images: [], price: null, location: "", postedDate: "" };
   }
 }
 
@@ -238,11 +348,13 @@ class BotHunterInstance {
     this.enableSaveDeals = Boolean(botConfig.enableSaveDeals);
 
     this.notifiedFile = path.join(DATA_DIR, `notified_ads_${this.id}.json`);
+    this.dispatchedFile = path.join(DATA_DIR, `dispatched_ads_${this.id}.json`);
     this.subsFile = path.join(DATA_DIR, `subscribers_${this.id}.json`);
     this.savedFile = path.join(DATA_DIR, `saved_deals_${this.id}.json`);
     this.sentMsgsFile = path.join(DATA_DIR, `sent_messages_${this.id}.json`);
 
     this.notifiedAds = loadJson(this.notifiedFile, []);
+    this.dispatchedAds = loadJson(this.dispatchedFile, []);
     this.subscribers = loadJson(this.subsFile, []);
     this.savedDeals = loadJson(this.savedFile, []);
     this.sentMessages = loadJson(this.sentMsgsFile, { byMsgId: {}, byAdId: {} });
@@ -269,6 +381,7 @@ class BotHunterInstance {
 
   saveLocalState() {
     saveJson(this.notifiedFile, this.notifiedAds);
+    saveJson(this.dispatchedFile, this.dispatchedAds);
     saveJson(this.subsFile, this.subscribers);
     saveJson(this.savedFile, this.savedDeals);
     saveJson(this.sentMsgsFile, this.sentMessages);
@@ -390,14 +503,47 @@ class BotHunterInstance {
 
     const card = this.buildNotificationCard(itemData, evaluation);
     const adId = String(itemData.adId);
-    let firstMsg1Id = null;
-    let firstMsg2Id = null;
+    const fp = buildDealFingerprint(itemData);
+    const now = Date.now();
+    const FP_TTL_MS = 72 * 3600 * 1000;
+    const deliveredTargets = [];
 
     for (const chatId of this.subscribers) {
+      const chatKey = String(chatId);
+      if (!Array.isArray(globalDeliveredByChat[chatKey])) globalDeliveredByChat[chatKey] = [];
+      if (!Array.isArray(globalFingerprintsByChat[chatKey])) globalFingerprintsByChat[chatKey] = [];
+
+      // Prune expired 72h fingerprints
+      globalFingerprintsByChat[chatKey] = globalFingerprintsByChat[chatKey].filter(e => e && (now - (e.ts || 0)) < FP_TTL_MS);
+
+      if (globalDeliveredByChat[chatKey].includes(adId)) {
+        console.log(`[${this.id}:DEDUP] Skipping ad ${adId} for subscriber ${chatKey} (already delivered).`);
+        continue;
+      }
+
+      const dupFp = globalFingerprintsByChat[chatKey].find(e => e.fp === fp);
+      if (dupFp) {
+        console.log(`[${this.id}:DEDUP] Skipping reposted duplicate [${adId}] "${itemData.title}" (${itemData.price}€) for ${chatKey} (matches [${dupFp.adId}]).`);
+        globalDeliveredByChat[chatKey].push(adId);
+        if (globalDeliveredByChat[chatKey].length > 4500) {
+          globalDeliveredByChat[chatKey] = globalDeliveredByChat[chatKey].slice(-4000);
+        }
+        continue;
+      }
+
       const res1 = await this.sendHtml(chatId, card.text, card.keyboard);
       if (res1.ok && res1.result?.message_id) {
         const msg1Id = res1.result.message_id;
-        if (!firstMsg1Id) firstMsg1Id = msg1Id;
+        let msg2Id = null;
+
+        globalDeliveredByChat[chatKey].push(adId);
+        if (globalDeliveredByChat[chatKey].length > 4500) {
+          globalDeliveredByChat[chatKey] = globalDeliveredByChat[chatKey].slice(-4000);
+        }
+        globalFingerprintsByChat[chatKey].push({ fp, ts: now, adId });
+        if (globalFingerprintsByChat[chatKey].length > 600) {
+          globalFingerprintsByChat[chatKey] = globalFingerprintsByChat[chatKey].slice(-500);
+        }
 
         const storedRecord = {
           adId,
@@ -408,7 +554,7 @@ class BotHunterInstance {
           url: itemData.url || "https://www.kleinanzeigen.de",
           specs: card.specsLine,
           location: itemData.locationStr || "",
-          sentAt: Date.now()
+          sentAt: now
         };
 
         this.sentMessages.byMsgId[String(msg1Id)] = storedRecord;
@@ -420,23 +566,35 @@ class BotHunterInstance {
             `<code>${escapeHtml(proposedMessage.trim())}</code>`;
           const res2 = await this.sendHtml(chatId, msg2Text);
           if (res2.ok && res2.result?.message_id) {
-            const msg2Id = res2.result.message_id;
-            if (!firstMsg2Id) firstMsg2Id = msg2Id;
+            msg2Id = res2.result.message_id;
             this.sentMessages.byMsgId[String(msg2Id)] = storedRecord;
           }
         }
+
+        deliveredTargets.push({ chatId: chatKey, msg1Id, msg2Id });
       }
       await sleep(150);
     }
 
     this.saveLocalState();
     scheduleGistSync();
-    console.log(`[${this.id}] Dispatched deal [${adId}] (${itemData.title}) at ${itemData.price}€ to ${this.subscribers.length} subscriber(s).`);
-    return { success: true, messageId: firstMsg1Id, msg2Id: firstMsg2Id };
+
+    if (deliveredTargets.length === 0) {
+      return { success: false, skippedDuplicate: true, deliveredTargets: [] };
+    }
+
+    console.log(`[${this.id}] Dispatched deal [${adId}] (${itemData.title}) at ${itemData.price}€ to ${deliveredTargets.length} subscriber(s).`);
+    return {
+      success: true,
+      messageId: deliveredTargets[0].msg1Id,
+      msg2Id: deliveredTargets[0].msg2Id,
+      deliveredTargets
+    };
   }
 
-  async inspectAdImagesAndUpdateTelegramAsync(itemData, evaluation, msg1Id, msg2Id, images) {
+  async inspectAdImagesAndUpdateTelegramAsync(itemData, evaluation, deliveredTargets, images) {
     try {
+      if (!Array.isArray(deliveredTargets) || deliveredTargets.length === 0) return;
       const ocrResult = await inspectListingImages(images, 5);
       if (!ocrResult || (ocrResult.batteryHealth === null && !ocrResult.specs?.ram && !ocrResult.specs?.ssd)) {
         return;
@@ -454,19 +612,19 @@ class BotHunterInstance {
           `💰 السعر: ${itemData.price || "?"}€ | 📍 ${escapeHtml(itemData.locationStr || "")}\n\n` +
           `⛔ <b>الجهاز غير مؤهل.</b>`;
 
-        for (const chatId of this.subscribers) {
+        for (const tgt of deliveredTargets) {
           await this.tgApi("editMessageText", {
-            chat_id: chatId,
-            message_id: msg1Id,
+            chat_id: tgt.chatId,
+            message_id: tgt.msg1Id,
             text: disqualifiedText,
             parse_mode: "HTML",
             disable_web_page_preview: true
           });
 
-          if (this.sendSuggestedMessage && msg2Id) {
+          if (this.sendSuggestedMessage && tgt.msg2Id) {
             await this.tgApi("editMessageText", {
-              chat_id: chatId,
-              message_id: msg2Id,
+              chat_id: tgt.chatId,
+              message_id: tgt.msg2Id,
               text: `❌ <i>تم إلغاء الاقتراح لأن البطارية (${detectedBattery}%) أقل من 90% وفقاً للصور.</i>`,
               parse_mode: "HTML"
             });
@@ -486,25 +644,25 @@ class BotHunterInstance {
       console.log(`[${this.id}:OCR] Ad ${itemData.adId}: Confirmed battery ${detectedBattery}% from images.`);
       const updatedCard = this.buildNotificationCard(updatedItem, newEval);
 
-      for (const chatId of this.subscribers) {
+      for (const tgt of deliveredTargets) {
         await this.tgApi("editMessageText", {
-          chat_id: chatId,
-          message_id: msg1Id,
+          chat_id: tgt.chatId,
+          message_id: tgt.msg1Id,
           text: updatedCard.text,
           reply_markup: updatedCard.keyboard,
           parse_mode: "HTML",
           disable_web_page_preview: true
         });
 
-        if (this.sendSuggestedMessage && msg2Id) {
+        if (this.sendSuggestedMessage && tgt.msg2Id) {
           const newProposed = this.buildProposedMessage(updatedItem, newEval);
           if (newProposed) {
             const updatedMsg2 =
               `📋 <b>الرسالة المناسبة للبائع (تم تحديثها تلقائياً بعد فحص الصور):</b>\n\n` +
               `<code>${escapeHtml(newProposed.trim())}</code>`;
             await this.tgApi("editMessageText", {
-              chat_id: chatId,
-              message_id: msg2Id,
+              chat_id: tgt.chatId,
+              message_id: tgt.msg2Id,
               text: updatedMsg2,
               parse_mode: "HTML"
             });
@@ -582,6 +740,7 @@ class BotHunterInstance {
   }
 
   async runAutonomousScan(triggerSource = "CLOUD_CYCLE") {
+    if (isShuttingDown) return { skipped: true, reason: "SHUTTING_DOWN" };
     if (this.isScanning) return { skipped: true, reason: "ALREADY_SCANNING" };
     if (!this.searchUrl || !this.token) return { skipped: true, reason: "NOT_CONFIGURED" };
 
@@ -590,7 +749,7 @@ class BotHunterInstance {
     let qualifiedCount = 0;
     let sentNewCount = 0;
     const MAX_SEND_PER_CYCLE = 6;
-    const isStartupScan = triggerSource === "STARTUP";
+    const isColdStart = triggerSource === "STARTUP" && this.notifiedAds.length === 0 && this.dispatchedAds.length === 0;
 
     try {
       const resp = await fetch(this.searchUrl, { headers: getHeaders() });
@@ -604,9 +763,8 @@ class BotHunterInstance {
       const listings = parseArticlesFromSearchHtml(html);
       foundCount = listings.length;
 
-      // CRITICAL: On STARTUP, seed all current page-1 listings into cache WITHOUT sending notifications.
-      // This guarantees the bot NEVER spams historical ads upon startup or restart!
-      if (isStartupScan) {
+      // On true cold start (empty Gist state), seed baseline without spamming old ads
+      if (isColdStart) {
         let seeded = 0;
         for (const ad of listings) {
           const idStr = String(ad.adId);
@@ -616,10 +774,10 @@ class BotHunterInstance {
           }
         }
         if (seeded > 0) {
-          if (this.notifiedAds.length > 2000) this.notifiedAds = this.notifiedAds.slice(-1500);
+          if (this.notifiedAds.length > 3500) this.notifiedAds = this.notifiedAds.slice(-3000);
           this.saveLocalState();
           scheduleGistSync();
-          console.log(`[${this.id}:STARTUP] Baseline seeded: ${seeded} existing ads marked seen (zero spam).`);
+          console.log(`[${this.id}:COLD_START] Baseline seeded: ${seeded} existing ads marked seen.`);
         }
         this.lastScanStats = {
           time: new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin" }),
@@ -631,16 +789,24 @@ class BotHunterInstance {
         return this.lastScanStats;
       }
 
-      // Normal cycle: only genuinely new ads are evaluated and dispatched!
+      // Live cycle: strictly fresh, never-before-dispatched ads only
       for (const ad of listings) {
+        if (isShuttingDown) break;
         const idStr = String(ad.adId);
 
-        if (this.notifiedAds.includes(idStr)) {
+        if (this.dispatchedAds.includes(idStr) || this.notifiedAds.includes(idStr)) {
           qualifiedCount++;
           continue;
         }
 
         if (this.seenRejectedIds.has(idStr)) continue;
+
+        // 1. Fast snippet date check (rejects Gestern, DD.MM.YYYY, and >3h old roll-ups before HTTP detail fetch)
+        const snippetFresh = isSnippetDateFresh(ad.dateText);
+        if (!snippetFresh.fresh) {
+          this.seenRejectedIds.add(idStr);
+          continue;
+        }
 
         let parsed = RulesEngine.parseListing(ad.title, ad.snippetDesc, ad.priceText, ad.locationText, this.rules);
         if (!parsed.qualified) {
@@ -648,10 +814,24 @@ class BotHunterInstance {
           continue;
         }
 
-        let details = { description: "", images: [], price: null, location: "" };
+        let details = { description: "", images: [], price: null, location: "", postedDate: "" };
         try {
           details = await fetchFullDetails(ad.adUrl);
         } catch (e) {}
+
+        // 2. Detail page date check (catches 1-to-7-day-old paid "Top-Anzeige" ads that hide their date on search cards)
+        const detailFresh = isDetailDateFresh(details.postedDate);
+        if (!detailFresh.fresh) {
+          console.log(`[${this.id}:STALE] Blocked old/promoted ad [${idStr}] (${details.postedDate}): ${ad.title}`);
+          this.seenRejectedIds.add(idStr);
+          if (!this.notifiedAds.includes(idStr)) {
+            this.notifiedAds.push(idStr);
+            if (this.notifiedAds.length > 3500) this.notifiedAds = this.notifiedAds.slice(-3000);
+            this.saveLocalState();
+            scheduleGistSync();
+          }
+          continue;
+        }
 
         const effectiveLoc = ad.locationText || details.location || "";
 
@@ -688,15 +868,22 @@ class BotHunterInstance {
           };
 
           const dispatchRes = await this.dispatchDeal(itemData, evaluation, proposedMessage);
-          if (dispatchRes.success) {
-            sentNewCount++;
-            this.notifiedAds.push(idStr);
-            if (this.notifiedAds.length > 2000) this.notifiedAds = this.notifiedAds.slice(-1500);
+
+          // Record in permanent per-bot ledgers whether newly sent or skipped as cross-bot/repost duplicate
+          if (dispatchRes.success || dispatchRes.skippedDuplicate) {
+            if (!this.notifiedAds.includes(idStr)) this.notifiedAds.push(idStr);
+            if (!this.dispatchedAds.includes(idStr)) this.dispatchedAds.push(idStr);
+            if (this.notifiedAds.length > 3500) this.notifiedAds = this.notifiedAds.slice(-3000);
+            if (this.dispatchedAds.length > 4500) this.dispatchedAds = this.dispatchedAds.slice(-4000);
             this.saveLocalState();
             scheduleGistSync();
+          }
+
+          if (dispatchRes.success) {
+            sentNewCount++;
 
             if (parsed.batteryHealth === null && details.images && details.images.length > 0) {
-              this.inspectAdImagesAndUpdateTelegramAsync(itemData, evaluation, dispatchRes.messageId, dispatchRes.msg2Id, details.images);
+              this.inspectAdImagesAndUpdateTelegramAsync(itemData, evaluation, dispatchRes.deliveredTargets, details.images);
             }
 
             await sleep(1000);
@@ -704,8 +891,8 @@ class BotHunterInstance {
         }
       }
 
-      if (this.seenRejectedIds.size > 2000) {
-        this.seenRejectedIds = new Set(Array.from(this.seenRejectedIds).slice(-1000));
+      if (this.seenRejectedIds.size > 3000) {
+        this.seenRejectedIds = new Set(Array.from(this.seenRejectedIds).slice(-1500));
       }
 
       this.lastScanStats = {
@@ -736,10 +923,12 @@ class BotHunterInstance {
   }
 
   scheduleNextScan() {
+    if (isShuttingDown) return;
     const jitterMs = Math.floor((Math.random() * 10) - 4) * 1000;
     const delayMs = Math.max(45000, (BASE_SCAN_SECONDS * 1000) + jitterMs);
 
     setTimeout(async () => {
+      if (isShuttingDown) return;
       await this.runAutonomousScan("CLOUD_CYCLE");
       this.scheduleNextScan();
     }, delayMs);
@@ -947,13 +1136,14 @@ class BotHunterInstance {
     });
   }
 
-  start() {
+  start(botIndex = 0) {
     this.initCommands().catch(() => {});
     this.pollUpdates();
+    const initialDelayMs = 1500 + (botIndex * 6000) + Math.floor(Math.random() * 1500);
     setTimeout(async () => {
       await this.runAutonomousScan("STARTUP");
       this.scheduleNextScan();
-    }, 1500 + Math.floor(Math.random() * 2500));
+    }, initialDelayMs);
   }
 }
 
@@ -979,19 +1169,53 @@ async function loadAllStateFromGist() {
       return;
     }
     const gist = await res.json();
-    const raw = gist.files?.["bot-state.json"]?.content;
+    const fileObj = gist.files?.["bot-state.json"];
+    if (!fileObj) return;
+
+    let raw = fileObj.content;
+    if (fileObj.truncated && fileObj.raw_url) {
+      const rawRes = await fetch(fileObj.raw_url, {
+        headers: { "User-Agent": "cloud-macbook-hunter" }
+      });
+      if (rawRes.ok) raw = await rawRes.text();
+    }
     if (!raw) return;
+
     const cleanJson = raw.replace(/^\uFEFF/, "").trim();
     const state = JSON.parse(cleanJson);
+    const now = Date.now();
+    const FP_TTL_MS = 72 * 3600 * 1000;
+
+    // Restore global per-subscriber delivery & fingerprint ledgers
+    if (state.deliveredByChat && typeof state.deliveredByChat === "object") {
+      for (const [chatId, list] of Object.entries(state.deliveredByChat)) {
+        if (Array.isArray(list)) {
+          globalDeliveredByChat[String(chatId)] = [...new Set(list.map(String))].slice(-4000);
+        }
+      }
+    }
+    if (state.fingerprintsByChat && typeof state.fingerprintsByChat === "object") {
+      for (const [chatId, list] of Object.entries(state.fingerprintsByChat)) {
+        if (Array.isArray(list)) {
+          globalFingerprintsByChat[String(chatId)] = list
+            .filter(e => e && e.fp && (now - (e.ts || 0)) < FP_TTL_MS)
+            .slice(-500);
+        }
+      }
+    }
 
     for (const bot of activeBots) {
       const bState = state.bots?.[bot.id];
       if (bState) {
+        // Strictly isolated per-bot notifiedAds (NEVER merge cross-bot arrays to prevent FIFO eviction!)
         if (Array.isArray(bState.notifiedAds)) {
-          bot.notifiedAds = [...new Set([...bot.notifiedAds, ...bState.notifiedAds])].slice(-1500);
+          bot.notifiedAds = [...new Set([...bot.notifiedAds, ...bState.notifiedAds.map(String)])].slice(-3000);
+        }
+        if (Array.isArray(bState.dispatchedAds)) {
+          bot.dispatchedAds = [...new Set([...bot.dispatchedAds, ...bState.dispatchedAds.map(String)])].slice(-4000);
         }
         if (Array.isArray(bState.subscribers)) {
-          bot.subscribers = [...new Set([...bot.subscribers, ...bState.subscribers])];
+          bot.subscribers = [...new Set([...bot.subscribers, ...bState.subscribers.map(String)])];
         }
         if (Array.isArray(bState.savedDeals)) {
           bot.savedDeals = bState.savedDeals;
@@ -1001,7 +1225,7 @@ async function loadAllStateFromGist() {
         }
       } else if (bot.id === "macbook-m") {
         if (Array.isArray(state.notifiedAds)) {
-          bot.notifiedAds = [...new Set([...bot.notifiedAds, ...state.notifiedAds])].slice(-1500);
+          bot.notifiedAds = [...new Set([...bot.notifiedAds, ...state.notifiedAds.map(String)])].slice(-3000);
         }
         if (Array.isArray(state.savedDeals)) {
           bot.savedDeals = state.savedDeals;
@@ -1011,14 +1235,43 @@ async function loadAllStateFromGist() {
         }
       }
 
-      // Also inherit top-level global notifiedAds to guarantee zero duplicate alerts
-      if (Array.isArray(state.notifiedAds)) {
-        bot.notifiedAds = [...new Set([...bot.notifiedAds, ...state.notifiedAds])].slice(-1500);
+      // Backfill dispatchedAds and subscriber ledgers from historical sentMessages
+      const historicalRecords = [
+        ...Object.values(bot.sentMessages?.byAdId || {}),
+        ...Object.values(bot.sentMessages?.byMsgId || {})
+      ];
+      const historicalIds = historicalRecords.map(r => r && r.adId ? String(r.adId) : null).filter(Boolean);
+      if (historicalIds.length > 0) {
+        bot.dispatchedAds = [...new Set([...bot.dispatchedAds, ...historicalIds])].slice(-4000);
+        bot.notifiedAds = [...new Set([...bot.notifiedAds, ...historicalIds])].slice(-3000);
+      }
+
+      for (const sub of bot.subscribers) {
+        const chatKey = String(sub);
+        if (!Array.isArray(globalDeliveredByChat[chatKey])) globalDeliveredByChat[chatKey] = [];
+        globalDeliveredByChat[chatKey] = [...new Set([...globalDeliveredByChat[chatKey], ...bot.dispatchedAds])].slice(-4000);
+
+        if (!Array.isArray(globalFingerprintsByChat[chatKey])) globalFingerprintsByChat[chatKey] = [];
+        const existingFps = new Set(globalFingerprintsByChat[chatKey].map(e => e.fp));
+        for (const rec of Object.values(bot.sentMessages?.byAdId || {})) {
+          if (rec && rec.sentAt && (now - rec.sentAt) < FP_TTL_MS) {
+            const fp = buildDealFingerprint({
+              title: rec.title,
+              price: rec.listedPrice,
+              locationStr: rec.location
+            });
+            if (!existingFps.has(fp)) {
+              existingFps.add(fp);
+              globalFingerprintsByChat[chatKey].push({ fp, ts: rec.sentAt, adId: String(rec.adId) });
+            }
+          }
+        }
+        globalFingerprintsByChat[chatKey] = globalFingerprintsByChat[chatKey].slice(-500);
       }
 
       bot.saveLocalState();
     }
-    console.log(`[Gist] Restored cloud state successfully across ${activeBots.length} bots.`);
+    console.log(`[Gist] Restored isolated state across ${activeBots.length} bots (${activeBots.map(b => `${b.id}:${b.dispatchedAds.length}sent/${b.notifiedAds.length}seen`).join(", ")}).`);
   } catch (e) {
     console.error("[Gist] Load state error:", e.message);
   }
@@ -1028,29 +1281,45 @@ async function flushGistSync() {
   if (!GITHUB_TOKEN || !GITHUB_GIST_ID) return;
   try {
     const botsState = {};
-    const globalNotified = new Set();
+    let totalDispatched = 0;
     let primarySavedDeals = [];
+    const now = Date.now();
+    const FP_TTL_MS = 72 * 3600 * 1000;
 
     for (const bot of activeBots) {
       botsState[bot.id] = {
-        notifiedAds: bot.notifiedAds.slice(-1500),
+        notifiedAds: bot.notifiedAds.slice(-3000),
+        dispatchedAds: bot.dispatchedAds.slice(-4000),
         subscribers: bot.subscribers,
         savedDeals: bot.savedDeals,
         sentMessages: {
-          byMsgId: Object.fromEntries(Object.entries(bot.sentMessages.byMsgId || {}).slice(-200)),
-          byAdId: Object.fromEntries(Object.entries(bot.sentMessages.byAdId || {}).slice(-200))
+          byMsgId: Object.fromEntries(Object.entries(bot.sentMessages.byMsgId || {}).slice(-300)),
+          byAdId: Object.fromEntries(Object.entries(bot.sentMessages.byAdId || {}).slice(-300))
         }
       };
-      bot.notifiedAds.forEach(id => globalNotified.add(id));
+      totalDispatched += bot.dispatchedAds.length;
       if (bot.id === "macbook-m") {
         primarySavedDeals = bot.savedDeals;
+      }
+    }
+
+    const cleanDeliveredByChat = {};
+    for (const [chatId, list] of Object.entries(globalDeliveredByChat)) {
+      if (Array.isArray(list)) cleanDeliveredByChat[chatId] = list.slice(-4000);
+    }
+
+    const cleanFingerprintsByChat = {};
+    for (const [chatId, list] of Object.entries(globalFingerprintsByChat)) {
+      if (Array.isArray(list)) {
+        cleanFingerprintsByChat[chatId] = list.filter(e => e && (now - (e.ts || 0)) < FP_TTL_MS).slice(-500);
       }
     }
 
     const payload = {
       updatedAt: new Date().toISOString(),
       bots: botsState,
-      notifiedAds: Array.from(globalNotified).slice(-2000),
+      deliveredByChat: cleanDeliveredByChat,
+      fingerprintsByChat: cleanFingerprintsByChat,
       savedDeals: primarySavedDeals
     };
 
@@ -1070,7 +1339,7 @@ async function flushGistSync() {
       })
     });
     if (res.ok) {
-      console.log(`[Gist] Cloud state synced (${globalNotified.size} global ads).`);
+      console.log(`[Gist] Cloud state synced (${totalDispatched} permanently tracked dispatched deals).`);
     } else {
       console.warn(`[Gist] Patch failed: HTTP ${res.status}`);
     }
@@ -1080,6 +1349,7 @@ async function flushGistSync() {
 }
 
 function scheduleGistSync() {
+  if (isShuttingDown) return;
   if (gistSyncTimer) clearTimeout(gistSyncTimer);
   gistSyncTimer = setTimeout(() => {
     flushGistSync().catch(() => {});
@@ -1141,11 +1411,21 @@ async function main() {
 
   await loadAllStateFromGist();
 
-  for (const bot of activeBots) {
-    bot.start();
-  }
+  activeBots.forEach((bot, idx) => {
+    bot.start(idx);
+  });
 
   async function cleanupAndExit() {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    if (gistSyncTimer) {
+      clearTimeout(gistSyncTimer);
+      gistSyncTimer = null;
+    }
+    for (let i = 0; i < 6; i++) {
+      if (!activeBots.some(b => b.isScanning)) break;
+      await sleep(500);
+    }
     console.log("[Cloud Master] Concluding shift. Flushing state to Gist...");
     await flushGistSync();
     console.log("[Cloud Master] Shift ended cleanly.");
