@@ -263,7 +263,7 @@ async function runSingleBotScan(bot, client, botState) {
       } else {
         console.error(`[Telegram:${bot.id}] Send failed:`, res?.description || res?.error || "unknown");
       }
-      await sleep(700);
+      await sleep(2500);
     }
   }
 
