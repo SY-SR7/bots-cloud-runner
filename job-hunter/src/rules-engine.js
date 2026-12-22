@@ -150,28 +150,34 @@ class JobRulesEngine {
    * Validate location (Hannover perimeter) or Remote Germany eligibility.
    */
   static checkLocationAndRemote(job, knowledge, botRules = {}) {
-    const locNorm = normalizeText(`${job.location} ${job.title} ${job.description}`);
+    const locOnlyNorm = normalizeText(job.location);
+    const fullNorm = normalizeText(`${job.location} ${job.title} ${job.description} ${(job.tags || []).join(" ")}`);
     const remoteKws = knowledge.remoteKeywords || [];
     const hannoverKws = knowledge.hannoverLocationKeywords || [];
 
-    const isRemote = Boolean(job.remote) || remoteKws.some(kw => keywordMatches(locNorm, kw));
-    const isInHannover = hannoverKws.some(kw => keywordMatches(normalizeText(job.location), kw)) ||
-      normalizeText(job.location).includes("hannover");
+    const isInHannover = hannoverKws.some(kw => keywordMatches(locOnlyNorm, kw)) ||
+      locOnlyNorm.includes("hannover");
+
+    const hasRemoteSignal = Boolean(job.remote) || remoteKws.some(kw => keywordMatches(fullNorm, kw));
+    const hasOnlineInterviewSignal = /(online[\s-]*interview|video[\s-]*interview|videocall|bewerbungsgespräch\s*online|per\s*video|zoom|teams[\s-]*gespräch)/i.test(fullNorm);
+    const hasMandatoryOnsiteElsewhere = !isInHannover && /(präsenzpflicht|vor ort in (?!hannover)|anwesenheitspflicht|keine remote|kein homeoffice|100%\s*vor\s*ort)/i.test(fullNorm);
+    const isRemote = hasRemoteSignal && !hasMandatoryOnsiteElsewhere;
 
     if (isInHannover) {
-      return { qualified: true, isRemote, isInHannover: true, modeLabel: isRemote ? "Hannover / Hybrid-Remote" : "Hannover" };
+      return { qualified: true, isRemote, isInHannover: true, modeLabel: isRemote ? "Hannover / Remote" : "Hannover" };
     }
 
-    if (isRemote && botRules.allowRemoteGermany !== false) {
-      return { qualified: true, isRemote: true, isInHannover: false, modeLabel: "Remote (Deutschland)" };
+    if ((isRemote || hasOnlineInterviewSignal) && botRules.allowRemoteGermany !== false) {
+      const label = isRemote ? "Remote / أونلاين (خارج هانوفر)" : "مقابلة أونلاين (تحقق من الحضور)";
+      return { qualified: true, isRemote, isInHannover: false, modeLabel: label };
     }
 
     return {
       qualified: false,
-      isRemote,
+      isRemote: false,
       isInHannover: false,
       modeLabel: job.location || "Unbekannt",
-      rejectReason: `Location "${job.location || "unknown"}" is outside Hannover and not Remote`
+      rejectReason: `Location "${job.location || "unknown"}" is outside Hannover and not Remote/Online`
     };
   }
 
