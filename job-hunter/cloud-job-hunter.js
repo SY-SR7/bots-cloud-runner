@@ -17,7 +17,7 @@ const { TelegramJobClient, escapeHtml } = require("./src/telegram-client.js");
 
 const GITHUB_TOKEN = (process.env.GIST_TOKEN || process.env.GITHUB_TOKEN || "").trim();
 const GITHUB_GIST_ID = (process.env.GIST_ID || process.env.GITHUB_GIST_ID || "").trim();
-const GITHUB_REPOSITORY = (process.env.GITHUB_REPOSITORY || "SY-SR7/macbook-cloud-runner").trim();
+const GITHUB_REPOSITORY = (process.env.GITHUB_REPOSITORY || "SY-SR7/bots-cloud-runner").trim();
 const SHIFT_MINUTES = Math.max(5, parseInt(process.env.JOB_SHIFT_MINUTES || "24", 10) || 24);
 const WORKFLOW_FILE = process.env.JOB_WORKFLOW_FILE || "job-hunter.yml";
 
@@ -182,7 +182,16 @@ async function runSingleBotScan(bot, client, botState) {
     }
   }
 
-  accepted.sort((a, b) => b.evaluation.score - a.evaluation.score);
+  accepted.sort((a, b) => {
+    // Prioritize brand-new jobs (< 24h) first so newly posted jobs are sent immediately!
+    const ageA = a.evaluation.freshness?.ageDays ?? 99;
+    const ageB = b.evaluation.freshness?.ageDays ?? 99;
+    const freshA = ageA <= 1 ? 1 : 0;
+    const freshB = ageB <= 1 ? 1 : 0;
+    if (freshA !== freshB) return freshB - freshA;
+    if (b.evaluation.score !== a.evaluation.score) return b.evaluation.score - a.evaluation.score;
+    return ageA - ageB;
+  });
   const newAccepted = accepted.filter(item => !sentSet.has(item.job.id));
   const maxAlerts = bot.maxAlertsPerScan || 6;
   let sentCount = 0;
@@ -330,17 +339,23 @@ async function main() {
     clients.set(bot.id, new TelegramJobClient(bot.telegramBotToken, bot.telegramChatId));
   }
 
-  // Run initial scan for all enabled bots at shift start
-  const snapshot = { generatedAt: new Date().toISOString(), cloud: true, bots: [] };
-  for (const bot of enabledBots) {
-    const botState = ensureBotState(cloudState, bot.id);
-    const summary = await runSingleBotScan(bot, clients.get(bot.id), botState);
-    snapshot.bots.push(summary);
-  }
-  await saveCloudGistData({ state: cloudState, snapshot, feedback });
+  const runFullScanCycle = async () => {
+    const snapshot = { generatedAt: new Date().toISOString(), cloud: true, bots: [] };
+    for (const bot of enabledBots) {
+      const botState = ensureBotState(cloudState, bot.id);
+      const summary = await runSingleBotScan(bot, clients.get(bot.id), botState);
+      snapshot.bots.push(summary);
+    }
+    await saveCloudGistData({ state: cloudState, snapshot, feedback });
+    return snapshot;
+  };
 
-  // Stay alive for the rest of the 24-min shift to handle Telegram buttons & commands instantly
-  console.log(`[Cloud] Shift active for ${SHIFT_MINUTES}m. Polling Telegram commands...`);
+  // Run initial scan immediately at shift start, then fast re-scan every 5 minutes!
+  let lastSnapshot = await runFullScanCycle();
+  let lastScanTime = Date.now();
+  const FAST_SCAN_INTERVAL_MS = 5 * 60 * 1000; // Catch brand-new postings within 1-5 minutes
+
+  console.log(`[Cloud] Shift active for ${SHIFT_MINUTES}m. Fast-scanning every 5m + polling Telegram...`);
   while (Date.now() - startTime < shiftMs) {
     let anyDirty = false;
     for (const bot of enabledBots) {
@@ -351,10 +366,14 @@ async function main() {
     if (anyDirty) {
       await saveCloudGistData({ state: cloudState, feedback });
     }
+    if (Date.now() - lastScanTime >= FAST_SCAN_INTERVAL_MS && (shiftMs - (Date.now() - startTime)) > 90000) {
+      lastSnapshot = await runFullScanCycle();
+      lastScanTime = Date.now();
+    }
     await sleep(4000);
   }
 
-  await saveCloudGistData({ state: cloudState, snapshot, feedback });
+  await saveCloudGistData({ state: cloudState, snapshot: lastSnapshot, feedback });
   await triggerNextShift();
   console.log("[Cloud] Shift completed cleanly.");
 }
