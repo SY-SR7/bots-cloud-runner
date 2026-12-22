@@ -9,6 +9,7 @@
  */
 
 const crypto = require("crypto");
+const { fetchStudipSchwarzesBrett } = require("./studip-source.js");
 
 const USER_AGENTS = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -326,6 +327,8 @@ async function fetchJobsForSources(sourceNames, options = {}) {
       tasks.push(fetchArbeitnow());
     } else if (s === "luh-uni") {
       tasks.push(fetchLuhUni());
+    } else if (s === "luh-studip") {
+      tasks.push(fetchStudipSchwarzesBrett());
     } else if (s === "kleinanzeigen-jobs") {
       tasks.push(fetchKleinanzeigenJobs());
     } else if (s === "linkedin-guest") {
