@@ -255,16 +255,18 @@ async function fetchKleinanzeigenJobs() {
 /**
  * Source 5: LinkedIn Public Guest Job Search (No login required)
  */
-async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote"], location = "Hannover, Lower Saxony, Germany" } = {}) {
+async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote"], location = "Hannover, Lower Saxony, Germany", maxAgeDays = 14 } = {}) {
   const results = [];
   const seen = new Set();
+  const tprSeconds = Math.max(86400, Math.min(1209600, (maxAgeDays || 14) * 86400));
 
   for (const q of queries) {
     try {
       const params = new URLSearchParams({
         keywords: q,
         location,
-        f_TPR: "r604800", // Last 7 days
+        f_TPR: `r${tprSeconds}`, // Strict last 14 days
+        sortBy: "DD",            // Most Recent first (catch brand-new jobs immediately!)
         start: "0"
       });
       const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
