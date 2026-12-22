@@ -1,6 +1,6 @@
 {
-  "version": "1.0.3",
-  "lastUpdated": "2026-12-22T00:05:09.747Z",
+  "version": "1.0.4",
+  "lastUpdated": "2026-12-22T02:21:01.193Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -60,7 +60,8 @@
         "hebelprodukte",
         "finanz informatik",
         "finance & beratung",
-        "finanzberatung"
+        "finanzberatung",
+        "hdi group"
       ],
       "alcohol_nightlife": [
         "alkohol",
@@ -429,6 +430,7 @@
   "generalHardExclusions": [
     "ausbildung zum",
     "ausbildung zur",
+    "ausbildung fachinformatiker",
     "duales studium",
     "fsj",
     "bundesfreiwilligendienst",
