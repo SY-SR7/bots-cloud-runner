@@ -1,0 +1,63 @@
+{
+  "version": "1.0.0",
+  "lastUpdated": "2026-12-22T19:20:00Z",
+  "updatedBy": "initial-architecture",
+  "projects": [
+    {
+      "id": "lpeep",
+      "name": "Lpeep (KI-gestützter Multi-Vendor-Marktplatz)",
+      "keywords": ["next.js", "nextjs", "react", "typescript", "nestjs", "node.js", "nodejs", "postgresql", "full-stack", "fullstack", "web", "ki", "ai", "playwright", "e-commerce", "marketplace", "shop", "api"],
+      "de": "In meinem eigenen Full-Stack-Projekt „Lpeep“ (Next.js, NestJS, TypeScript, PostgreSQL) entwickle ich eine skalierbare Multi-Vendor-Plattform mit KI-Suche (CLIP/Whisper), sauberer Architektur und automatisierten Playwright-Tests.",
+      "en": "In my full-stack project Lpeep (Next.js, NestJS, TypeScript, PostgreSQL), I built a multi-vendor platform with AI search (CLIP/Whisper), clean backend architecture, and Playwright E2E tests."
+    },
+    {
+      "id": "khabiaa",
+      "name": "Khabiaa (Webplattform mit GIS, PDF & Excel-Export)",
+      "keywords": ["supabase", "gis", "leaflet", "excel", "pdf", "daten", "verwaltung", "portal", "rollensystem", "rbac", "offline", "next.js", "web", "dashboard", "backoffice"],
+      "de": "Mit „Khabiaa“ (Next.js/Supabase) habe ich eine praxisnahe Verwaltungsplattform mit interaktiven Karten, automatischen PDF-Belegen, Excel-Exporten und feingranularem Rollensystem umgesetzt.",
+      "en": "With Khabiaa (Next.js/Supabase), I built a practical management platform featuring interactive GIS maps, automated PDF receipts, Excel exports, and role-based access control."
+    },
+    {
+      "id": "securecalculator",
+      "name": "SecureCalculator (Android-App mit AES-256-GCM)",
+      "keywords": ["android", "kotlin", "c++", "security", "sicherheit", "verschlüsselung", "mobile", "app", "kryptografie", "sql"],
+      "de": "Zudem habe ich mit „SecureCalculator“ (Kotlin/C++ NDK) eine sicherheitsorientierte Android-App mit AES-256-GCM-Verschlüsselung und lokaler SQLCipher-Datenbank entwickelt.",
+      "en": "Additionally, I developed SecureCalculator (Kotlin/C++ NDK), a security-focused Android app using AES-256-GCM encryption and SQLCipher."
+    }
+  ],
+  "categoryParagraphs": {
+    "software_web_dev": {
+      "de": "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover bringe ich fundierte Praxiserfahrung in der Web- und Softwareentwicklung (TypeScript, JavaScript, React/Next.js, Node.js/NestJS, Java, Python, SQL/PostgreSQL, Docker und Git) mit.",
+      "en": "As a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover, I bring hands-on experience in web and software development (TypeScript, React/Next.js, Node.js/NestJS, Java, Python, SQL/PostgreSQL, Docker, and Git)."
+    },
+    "it_support_admin": {
+      "de": "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover verfüge ich über starkes technisches Verständnis, strukturiertes Troubleshooting und schnelle Einarbeitung in neue IT-, Ticket- und Verwaltungssysteme.",
+      "en": "As a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover, I combine strong technical troubleshooting skills with fast onboarding into IT, ticketing, and administration systems."
+    },
+    "design_media_content": {
+      "de": "Als Informatikstudent im 5. Fachsemester verbinde ich technisches Verständnis mit sicherer Praxis in Grafikdesign, UI/UX, Foto-/Videobearbeitung (Adobe Photoshop, Premiere, After Effects, Illustrator, Canva) und Social-Media-Content.",
+      "en": "As a 5th-semester Computer Science student, I combine technical fluency with practical skills in graphic design, UI/UX, photo/video editing (Adobe Photoshop, Premiere, After Effects, Illustrator, Canva), and social media content."
+    },
+    "office_backoffice_admin": {
+      "de": "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover bin ich sehr routiniert im Umgang mit Computern, Datenpflege, MS Office/Excel, Workflow-Automatisierung (n8n) sowie neuen Verwaltungsplattformen und arbeite äußerst sorgfältig.",
+      "en": "As a 5th-semester Computer Science student at Leibniz Universität Hannover, I am highly proficient with digital office tools, data maintenance, Excel, workflow automation (n8n), and learning new administrative systems quickly."
+    },
+    "ecommerce_digital_marketing": {
+      "de": "Als Informatikstudent im 5. Fachsemester bringe ich technisches Verständnis für Online-Shops, Produktdatenpflege, SEO-Grundlagen, WordPress/Web-Tools sowie kreative Gestaltung (Canva, Adobe CC) mit.",
+      "en": "As a 5th-semester Computer Science student, I combine technical skills for online shops, product data management, SEO fundamentals, WordPress/web tools, and visual creation (Canva, Adobe CC)."
+    },
+    "data_ai_academic": {
+      "de": "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover habe ich praktische Erfahrung mit Python, SQL, Datenanalyse sowie dem professionellen Einsatz moderner KI-Werkzeuge.",
+      "en": "As a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover, I have hands-on experience with Python, SQL, data workflows, and modern AI tools."
+    },
+    "general_halal": {
+      "de": "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover arbeite ich sehr zuverlässig, strukturiert, teamorientiert und lerne mich schnell und selbstständig in neue Aufgaben und Abläufe ein.",
+      "en": "As a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover, I work reliably, independently, and adapt quickly to new tasks and team workflows."
+    }
+  },
+  "closingParagraph": {
+    "de": "Ich spreche Deutsch auf C1-Niveau (telc Hochschule), bin zeitlich flexibel (Teilzeit / Minijob / Werkstudent) und kann kurzfristig starten. Meinen Lebenslauf sowie meine aktuelle Studienbescheinigung füge ich dieser Bewerbung bei.",
+    "en": "I speak German at C1 level (telc Hochschule) and English at B1 level, am flexible for part-time / working student hours, and can start at short notice. My CV and current enrollment certificate are attached."
+  },
+  "learnedTips": []
+}
