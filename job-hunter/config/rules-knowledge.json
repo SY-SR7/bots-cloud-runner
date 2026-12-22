@@ -62,7 +62,12 @@
         "finance & beratung",
         "finanzberatung",
         "hdi group",
-        "financial services"
+        "financial services",
+        "insurtech",
+        "fintech",
+        "neobank",
+        "hypothek",
+        "finanzclique"
       ],
       "alcohol_nightlife": [
         "alkohol",
@@ -141,6 +146,11 @@
         "dj ",
         "discjockey",
         "plattenlabel",
+        "musiklabel",
+        "musikbusiness",
+        "musikbranche",
+        "musikindustrie",
+        "music label",
         "musikinstrumente",
         "orchester",
         "bandmitglied",
@@ -361,13 +371,10 @@
       "disponent"
     ],
     "data_ai_academic": [
-      "studentische hilfskraft",
-      "hiwi",
-      "wissenschaftliche hilfskraft",
-      "tutor",
       "datenanalyse",
       "data analyst",
       "data entry",
+      "data science",
       "ki ",
       "künstliche intelligenz",
       "ai ",
@@ -375,7 +382,10 @@
       "prompt",
       "annotation",
       "datenlabeling",
-      "forschung"
+      "digital health",
+      "digital analytics",
+      "mediendidaktik",
+      "elektrotechnik und informatik"
     ]
   },
   "studentAndEntrySignals": {
@@ -405,7 +415,11 @@
       "homeoffice",
       "home office",
       "remote",
-      "mobil arbeiten"
+      "mobil arbeiten",
+      "part_time",
+      "part-time",
+      "contractor",
+      "freelance"
     ],
     "seniorExclude": [
       "senior ",
@@ -447,7 +461,14 @@
     "elektriker meister",
     "anlagenmechaniker shk",
     "bildung für morgen",
-    "trainee"
+    "trainee",
+    "rentner sucht",
+    "ich suche eine stelle",
+    "suche eine stelle",
+    "suche arbeit",
+    "suche minijob",
+    "suche nebenjob",
+    "suche job"
   ],
   "remoteKeywords": [
     "remote",
