@@ -1,11 +1,16 @@
 /**
- * Real Job Sources Fetcher for bots/job-hunter
- * Zero paid API keys required. Supports:
- * 1. Bundesagentur für Arbeit (Official Jobbörse API)
- * 2. Arbeitnow Public Job Board API
- * 3. Leibniz Universität Hannover (LUH) Stellenangebote
- * 4. Kleinanzeigen Jobs (Hannover)
- * 5. LinkedIn Public Guest Job Search
+ * Real Job Sources Fetcher for bots/job-hunter (100% Pure Node.js — Zero Browser / Paid API Needed)
+ * Supports 10 live sources:
+ * 1.  luh-studip          — Leibniz Universität Hannover Stud.IP Schwarzes Brett (Shibboleth SSO)
+ * 2.  luh-uni             — Leibniz Universität Hannover public Jobbörse (uni-hannover.de)
+ * 3.  arbeitsagentur      — Bundesagentur für Arbeit official Jobsuche API (v6)
+ * 4.  kleinanzeigen-jobs  — Kleinanzeigen Jobs Hannover (Astro SSR JSON-LD parser)
+ * 5.  stepstone           — StepStone.de (Werkstudent / Minijob / Teilzeit Hannover + Remote)
+ * 6.  xing-jobs           — XING Jobs (Hannover + Remote)
+ * 7.  jobmensa            — Jobmensa student job board (filtered to Hannover / Remote)
+ * 8.  linkedin-guest      — LinkedIn Public Guest Job Search (sorted newest first)
+ * 9.  arbeitnow           — Arbeitnow Public Job Board API (Germany Tech / Office / Remote)
+ * 10. remotive            — Remotive Public Remote Jobs API (filtered to Europe/Worldwide/Germany)
  */
 
 const crypto = require("crypto");
@@ -24,20 +29,25 @@ function getHeaders(extra = {}) {
   };
 }
 
-function cleanHtml(html) {
-  if (!html) return "";
-  return String(html)
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]*>/g, " ")
+function decodeEntities(str) {
+  return String(str || "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/&nbsp;/g, " ");
+}
+
+function cleanHtml(html) {
+  if (!html) return "";
+  return decodeEntities(
+    String(html)
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]*>/g, " ")
+  ).replace(/\s+/g, " ").trim();
 }
 
 function makeStableId(source, rawIdOrUrl) {
@@ -56,9 +66,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 }
 
 /**
- * Source 1: Bundesagentur für Arbeit (Official Jobbörse API)
+ * Source 1: Bundesagentur für Arbeit (Official Jobsuche API v6)
  */
-async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "IT", "Büro"], city = "Hannover", radiusKm = 25, maxAgeDays = 7 } = {}) {
+async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "Teilzeit", "IT", "Büro"], city = "Hannover", radiusKm = 25, maxAgeDays = 14 } = {}) {
   const results = [];
   const seen = new Set();
 
@@ -72,7 +82,7 @@ async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "IT", 
         page: "1",
         veroeffentlichtseit: String(Math.min(100, Math.max(1, maxAgeDays)))
       });
-      const url = `https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs?${params.toString()}`;
+      const url = `https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?${params.toString()}`;
       const res = await fetchWithTimeout(url, {
         headers: getHeaders({
           "X-API-Key": "jobboerse-jobsuche",
@@ -81,29 +91,51 @@ async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "IT", 
       });
       if (!res.ok) continue;
       const data = await res.json();
-      const jobs = Array.isArray(data.stellenangebote) ? data.stellenangebote : [];
+      const jobs = Array.isArray(data.ergebnisliste)
+        ? data.ergebnisliste
+        : (Array.isArray(data.stellenangebote) ? data.stellenangebote : []);
 
       for (const item of jobs) {
-        const ref = item.refnr || item.hashId || `${item.titel}-${item.arbeitgeber}`;
-        if (seen.has(ref)) continue;
+        const ref = item.referenznummer || item.refnr || item.hashId || `${item.stellenangebotsTitel || item.titel}-${item.firma || item.arbeitgeber}`;
+        if (!ref || seen.has(ref)) continue;
         seen.add(ref);
 
-        const ort = item.arbeitsort?.ort || city;
-        const plz = item.arbeitsort?.plz || "";
-        const jobUrl = item.externeUrl || (item.refnr ? `https://www.arbeitsagentur.de/jobsuche/jobdetail/${encodeURIComponent(item.refnr)}` : "https://www.arbeitsagentur.de/jobsuche/");
+        const locObj = item.stellenlokationen?.[0]?.adresse || item.arbeitsort || {};
+        const ort = locObj.ort || city;
+        const plz = locObj.plz || "";
+        const title = item.stellenangebotsTitel || item.titel || item.hauptberuf || item.beruf || "Unbekannte Stelle";
+        const company = item.firma || item.arbeitgeber || "Unbekannter Arbeitgeber";
+
+        const contractTags = [];
+        if (item.istGeringfuegigeBeschaeftigung) contractTags.push("Minijob", "Geringfügig");
+        if (item.arbeitszeitTeilzeitVormittag || item.arbeitszeitTeilzeitNachmittag || item.arbeitszeitTeilzeitAbend || item.arbeitszeitTeilzeitFlexibel) {
+          contractTags.push("Teilzeit");
+        }
+        if (item.arbeitszeitVollzeit && contractTags.length === 0) {
+          contractTags.push("Vollzeit");
+        }
+        const isRemote = Boolean(item.homeofficemoeglich) || /remote|homeoffice|home office/i.test(`${title} ${item.hauptberuf || ""}`);
+        if (item.homeofficemoeglich) contractTags.push("Homeoffice möglich");
+
+        const jobUrl = item.externeURL || item.externeUrl || (item.referenznummer || item.refnr
+          ? `https://www.arbeitsagentur.de/jobsuche/jobdetail/${encodeURIComponent(item.referenznummer || item.refnr)}`
+          : "https://www.arbeitsagentur.de/jobsuche/");
+
+        const postedRaw = item.datumErsteVeroeffentlichung || item.veroeffentlichungszeitraum?.von || item.aktuelleVeroeffentlichungsdatum || item.aenderungsdatum;
+        const postedAt = postedRaw ? new Date(postedRaw).toISOString() : new Date().toISOString();
 
         results.push({
           id: makeStableId("arbeitsagentur", ref),
           source: "arbeitsagentur",
           sourceLabel: "Arbeitsagentur",
-          title: item.titel || item.beruf || "Unbekannte Stelle",
-          company: item.arbeitgeber || "Unbekannter Arbeitgeber",
+          title,
+          company,
           location: `${plz} ${ort}`.trim(),
-          remote: /remote|homeoffice|home office/i.test(`${item.titel || ""} ${item.beruf || ""}`),
+          remote: isRemote,
           url: jobUrl,
-          postedAt: item.aktuelleVeroeffentlichungsdatum || item.modifikationsTimestamp || new Date().toISOString(),
-          description: [item.beruf, item.arbeitsort?.region, `Query: ${q}`].filter(Boolean).join(" | "),
-          tags: [q, item.beruf].filter(Boolean)
+          postedAt,
+          description: [item.hauptberuf || item.beruf, locObj.region, ...contractTags, `Suche: ${q}`].filter(Boolean).join(" | "),
+          tags: [q, item.hauptberuf || item.beruf, ...contractTags].filter(Boolean)
         });
       }
     } catch (err) {
@@ -150,62 +182,59 @@ async function fetchArbeitnow() {
 }
 
 /**
- * Source 3: Leibniz Universität Hannover (LUH) Stellenangebote / HiWi Portal
+ * Source 3: Leibniz Universität Hannover (LUH) Public Jobbörse
  */
 async function fetchLuhUni() {
   const results = [];
-  const urls = [
-    "https://www.uni-hannover.de/de/universitaet/stellenangebote-arbeit-an-der-uni/jobboerse",
-    "https://www.uni-hannover.de/de/universitaet/stellenangebote-arbeit-an-der-uni/studentische-hilfskraefte"
-  ];
+  const pageUrl = "https://www.uni-hannover.de/de/universitaet/stellenangebote-arbeit-an-der-uni/jobboerse";
   const seen = new Set();
 
-  for (const pageUrl of urls) {
-    try {
-      const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
-      if (!res.ok) continue;
-      const html = await res.text();
-      const linkRegex = /<a[^>]+href="([^"]*(?:jobboerse\/job|stellenangebot\/\d|hiwi\/\d|tx_luhjobs|jobid=)[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
-      const navNoise = /^(zurücksetzen|stellenangebote|zur internen webseite|wir bilden aus|das bieten wir|flexible arbeitsmodelle|mehr erfahren|zur übersicht|datenschutz|impressum|stellenangebote & arbeit)/i;
-      let m;
-      while ((m = linkRegex.exec(html)) !== null) {
-        let href = m[1];
-        const title = cleanHtml(m[2]);
-        if (!title || title.length < 18 || navNoise.test(title) || /informationsseite zu den|internen webseite/i.test(title)) continue;
-        if (href.startsWith("/")) href = `https://www.uni-hannover.de${href}`;
-        if (!href.startsWith("http") || href === pageUrl || seen.has(href)) continue;
-        seen.add(href);
+  try {
+    const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
+    if (!res.ok) return results;
+    const html = await res.text();
+    const linkRegex = /<a[^>]+href="([^"]*\/jobs\/id\/\d+[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = linkRegex.exec(html)) !== null) {
+      let href = decodeEntities(m[1]);
+      const title = cleanHtml(m[2]);
+      if (!title || title.length < 10) continue;
+      if (href.startsWith("/")) href = `https://www.uni-hannover.de${href}`;
+      if (seen.has(href)) continue;
+      seen.add(href);
 
-        results.push({
-          id: makeStableId("luh-uni", href),
-          source: "luh-uni",
-          sourceLabel: "LUH Uni Hannover",
-          title,
-          company: "Leibniz Universität Hannover",
-          location: "30167 Hannover",
-          remote: /remote|homeoffice/i.test(title),
-          url: href,
-          postedAt: new Date().toISOString(),
-          description: `Leibniz Universität Hannover Stellenangebot: ${title}`,
-          tags: ["Universität", "Studentische Hilfskraft", "Hannover"]
-        });
-      }
-    } catch (err) {
-      console.error(`[Source:luh-uni] Failed ${pageUrl}:`, err.message);
+      const isHiwi = /hilfskraft|hilfskräfte|hiwi|studentisch|tutor/i.test(title);
+      const isPartTime = isHiwi || /teilzeit|geringfügig|minijob|aushilfe/i.test(title);
+      results.push({
+        id: makeStableId("luh-uni", href),
+        source: "luh-uni",
+        sourceLabel: "LUH Uni Hannover",
+        title,
+        company: "Leibniz Universität Hannover",
+        location: "30167 Hannover",
+        remote: /remote|homeoffice|home office/i.test(title),
+        url: href,
+        postedAt: new Date().toISOString(),
+        description: `Leibniz Universität Hannover Stellenangebot: ${title}${isPartTime ? " | Studentische Hilfskraft / Teilzeit" : ""}`,
+        tags: ["Universität", "Hannover", ...(isHiwi ? ["Studentische Hilfskraft", "HiWi"] : [])]
+      });
     }
+  } catch (err) {
+    console.error(`[Source:luh-uni] Failed:`, err.message);
   }
   return results;
 }
 
 /**
- * Source 4: Kleinanzeigen Jobs (Hannover)
+ * Source 4: Kleinanzeigen Jobs (Hannover — Astro SSR JSON-LD parser)
  */
 async function fetchKleinanzeigenJobs() {
   const results = [];
   const urls = [
     "https://www.kleinanzeigen.de/s-jobs/hannover/c102l3155",
     "https://www.kleinanzeigen.de/s-jobs/hannover/werkstudent/k0c102l3155",
-    "https://www.kleinanzeigen.de/s-jobs/hannover/minijob/k0c102l3155"
+    "https://www.kleinanzeigen.de/s-jobs/hannover/minijob/k0c102l3155",
+    "https://www.kleinanzeigen.de/s-jobs/hannover/teilzeit/k0c102l3155"
   ];
   const seen = new Set();
 
@@ -214,23 +243,37 @@ async function fetchKleinanzeigenJobs() {
       const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
       if (!res.ok) continue;
       const html = await res.text();
-      const blocks = html.split(/<article[^>]*class="[^"]*aditem[^"]*"/i).slice(1);
 
-      for (const block of blocks.slice(0, 25)) {
-        const idMatch = block.match(/data-adid="(\d+)"/i);
-        const hrefMatch = block.match(/href="(\/s-anzeige\/[^"]+)"/i);
-        const titleMatch = block.match(/<a[^>]*class="[^"]*ellipsis[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
-        const descMatch = block.match(/<p[^>]*class="[^"]*aditem-main--middle--description[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
-        const locMatch = block.match(/<div[^>]*class="[^"]*aditem-main--top--left[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
-
-        if (!hrefMatch || !titleMatch) continue;
-        const adId = idMatch ? idMatch[1] : hrefMatch[1];
+      // Match new Astro <article ... data-adid="..." data-href="/s-anzeige/..."> blocks
+      const artRegex = /<article[^>]*data-adid="(\d+)"[^>]*data-href="(\/s-anzeige\/[^"]+)"[^>]*>([\s\S]*?)<\/article>/gi;
+      let am;
+      while ((am = artRegex.exec(html)) !== null) {
+        const adId = am[1];
+        const relHref = decodeEntities(am[2]);
+        const inner = am[3];
         if (seen.has(adId)) continue;
         seen.add(adId);
 
-        const title = cleanHtml(titleMatch[1]);
-        const description = cleanHtml(descMatch ? descMatch[1] : "");
-        const location = cleanHtml(locMatch ? locMatch[1] : "Hannover");
+        let title = "";
+        let description = "";
+        const ldMatch = inner.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i);
+        if (ldMatch) {
+          try {
+            const ld = JSON.parse(ldMatch[1]);
+            title = String(ld.title || ld.name || "").trim();
+            description = String(ld.description || "").trim();
+          } catch {}
+        }
+
+        if (!title) {
+          const hMatch = inner.match(/<(?:h2|h3|a)[^>]*>([\s\S]*?)<\/(?:h2|h3|a)>/i);
+          if (hMatch) title = cleanHtml(hMatch[1]);
+        }
+        if (!title || title.length < 4) continue;
+
+        const textAll = cleanHtml(inner);
+        const plzMatch = textAll.match(/\b(\d{5})\s+[A-Za-zÄÖÜäöüß-]+/);
+        const location = plzMatch ? plzMatch[0] : "Hannover";
 
         results.push({
           id: makeStableId("kleinanzeigen-jobs", adId),
@@ -238,11 +281,11 @@ async function fetchKleinanzeigenJobs() {
           sourceLabel: "Kleinanzeigen Jobs",
           title,
           company: "Kleinanzeigen Inserent",
-          location: location || "Hannover",
-          remote: /remote|homeoffice|home office/i.test(`${title} ${description}`),
-          url: `https://www.kleinanzeigen.de${hrefMatch[1]}`,
+          location,
+          remote: /remote|homeoffice|home office/i.test(`${title} ${description} ${textAll}`),
+          url: `https://www.kleinanzeigen.de${relHref}`,
           postedAt: new Date().toISOString(),
-          description,
+          description: description || textAll.slice(0, 450),
           tags: ["Kleinanzeigen", "Hannover"]
         });
       }
@@ -254,7 +297,193 @@ async function fetchKleinanzeigenJobs() {
 }
 
 /**
- * Source 5: LinkedIn Public Guest Job Search (No login required)
+ * Source 5: StepStone.de (Hannover + Remote Student/Part-time)
+ */
+async function fetchStepstone({ urls } = {}) {
+  const targetUrls = urls || [
+    "https://www.stepstone.de/jobs/werkstudent/in-hannover",
+    "https://www.stepstone.de/jobs/minijob/in-hannover",
+    "https://www.stepstone.de/jobs/teilzeit/in-hannover",
+    "https://www.stepstone.de/jobs/werkstudent-homeoffice"
+  ];
+  const results = [];
+  const seen = new Set();
+
+  for (const pageUrl of targetUrls) {
+    try {
+      const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const artRegex = /<article[^>]*id="job-item-(\d+)"[^>]*>([\s\S]*?)<\/article>/gi;
+      let m;
+      while ((m = artRegex.exec(html)) !== null) {
+        const jobId = m[1];
+        const inner = m[2];
+        if (seen.has(jobId)) continue;
+        seen.add(jobId);
+
+        const urlMatch = inner.match(/href="(https:\/\/www\.stepstone\.de\/stellenangebote--[^"]+)"/i);
+        const jobUrl = urlMatch ? decodeEntities(urlMatch[1]) : `https://www.stepstone.de/stellenangebote-${jobId}.html`;
+
+        const stripped = cleanHtml(inner);
+        const slugTitleMatch = jobUrl.match(/stellenangebote--([^_]+)--\d+/i);
+        let title = "";
+        const h2Match = inner.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+        if (h2Match) title = cleanHtml(h2Match[1]);
+        if (!title && slugTitleMatch) title = slugTitleMatch[1].replace(/-/g, " ").trim();
+        if (!title || title.length < 5) continue;
+
+        let company = "StepStone Arbeitgeber";
+        const cmpMatch = inner.match(/data-at="job-item-company-name"[^>]*>([\s\S]*?)<\/[^>]+>/i);
+        if (cmpMatch) company = cleanHtml(cmpMatch[1]) || company;
+
+        let location = pageUrl.includes("homeoffice") ? "Remote (Deutschland)" : "Hannover";
+        const locMatch = inner.match(/data-at="job-item-location"[^>]*>([\s\S]*?)<\/[^>]+>/i);
+        if (locMatch) location = cleanHtml(locMatch[1]) || location;
+
+        const timeMatch = inner.match(/datetime="([^"]+)"/i);
+        const postedAt = timeMatch ? new Date(timeMatch[1]).toISOString() : new Date().toISOString();
+        const isRemote = pageUrl.includes("homeoffice") || /remote|homeoffice|home office/i.test(`${title} ${location} ${stripped}`);
+
+        results.push({
+          id: makeStableId("stepstone", jobId),
+          source: "stepstone",
+          sourceLabel: "StepStone",
+          title,
+          company,
+          location,
+          remote: isRemote,
+          url: jobUrl,
+          postedAt,
+          description: stripped.slice(0, 600),
+          tags: ["StepStone", isRemote ? "Remote" : "Hannover"]
+        });
+      }
+    } catch (err) {
+      console.error(`[Source:stepstone] Failed ${pageUrl}:`, err.message);
+    }
+  }
+  return results;
+}
+
+/**
+ * Source 6: XING Jobs (Hannover + Remote)
+ */
+async function fetchXingJobs({ queries = ["Werkstudent", "Minijob", "Teilzeit", "Werkstudent Remote"] } = {}) {
+  const results = [];
+  const seen = new Set();
+
+  for (const q of queries) {
+    try {
+      const isRemoteQuery = /remote/i.test(q);
+      const params = new URLSearchParams({
+        keywords: q,
+        ...(isRemoteQuery ? {} : { location: "Hannover" }),
+        sort: "date"
+      });
+      const url = `https://www.xing.com/jobs/search?${params.toString()}`;
+      const res = await fetchWithTimeout(url, { headers: getHeaders() });
+      if (!res.ok) continue;
+      const html = await res.text();
+
+      const cards = html.split(/data-testid="job-search-result"/i).slice(1);
+      for (const card of cards.slice(0, 20)) {
+        const hrefMatch = card.match(/href="(\/jobs\/[^"]+)"/i);
+        if (!hrefMatch) continue;
+        const jobUrl = `https://www.xing.com${decodeEntities(hrefMatch[1])}`;
+        if (seen.has(jobUrl)) continue;
+        seen.add(jobUrl);
+
+        const ariaMatch = card.match(/aria-label="([^"]+)"/i);
+        let title = ariaMatch ? decodeEntities(ariaMatch[1]).replace(/\.?\s*Klicke zum Öffnen.*$/i, "").trim() : "";
+        const text = cleanHtml(card.slice(0, 5000));
+        if (!title) title = text.slice(0, 90);
+        if (!title || title.length < 5) continue;
+
+        const timeMatch = card.match(/dateTime="([^"]+)"/i) || card.match(/datetime="([^"]+)"/i);
+        const postedAt = timeMatch ? new Date(timeMatch[1]).toISOString() : new Date().toISOString();
+        const isRemote = isRemoteQuery || /remote|homeoffice|home office|100%\s*remote/i.test(`${title} ${text}`);
+        const location = isRemote && !/hannover/i.test(text) ? "Remote (Deutschland)" : "Hannover";
+
+        results.push({
+          id: makeStableId("xing-jobs", jobUrl),
+          source: "xing-jobs",
+          sourceLabel: "XING Jobs",
+          title,
+          company: "XING Arbeitgeber",
+          location,
+          remote: isRemote,
+          url: jobUrl,
+          postedAt,
+          description: `${text.slice(0, 400)} | Suche: ${q}`,
+          tags: ["XING", q]
+        });
+      }
+    } catch (err) {
+      console.error(`[Source:xing-jobs] Query "${q}" failed:`, err.message);
+    }
+  }
+  return results;
+}
+
+/**
+ * Source 7: Jobmensa (Student Jobs — filtered strictly to Hannover or Homeoffice/Remote)
+ */
+async function fetchJobmensa() {
+  const results = [];
+  const urls = [
+    "https://www.jobmensa.de/jobs/hannover",
+    "https://www.jobmensa.de/jobs/homeoffice"
+  ];
+  const seen = new Set();
+
+  for (const pageUrl of urls) {
+    try {
+      const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const slugRegex = /\/jobs\/(?:ex|in)\/([a-z0-9-]+-[a-z0-9]{6,})/gi;
+      let m;
+      while ((m = slugRegex.exec(html)) !== null) {
+        const rel = m[0];
+        const slug = m[1];
+        if (seen.has(rel)) continue;
+        // Jobmensa returns fallback nationwide jobs too; keep only Hannover or Remote/Homeoffice slugs
+        const isRelevant = /hannover|remote|homeoffice|home-office|online/i.test(slug);
+        if (!isRelevant) continue;
+        seen.add(rel);
+
+        const isRemote = /remote|homeoffice|home-office|online/i.test(slug);
+        const prettyTitle = slug
+          .replace(/-[a-z0-9]{6,}$/, "")
+          .replace(/-m-w-d/gi, " (m/w/d)")
+          .replace(/-/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        results.push({
+          id: makeStableId("jobmensa", rel),
+          source: "jobmensa",
+          sourceLabel: "Jobmensa",
+          title: prettyTitle.charAt(0).toUpperCase() + prettyTitle.slice(1),
+          company: "Jobmensa Arbeitgeber",
+          location: /hannover/i.test(slug) ? "Hannover" : "Remote (Deutschland)",
+          remote: isRemote,
+          url: `https://www.jobmensa.de${rel}`,
+          postedAt: new Date().toISOString(),
+          description: `Jobmensa Studentenjob: ${prettyTitle}`,
+          tags: ["Jobmensa", "Werkstudent", isRemote ? "Remote" : "Hannover"]
+        });
+      }
+    } catch (err) {
+      console.error(`[Source:jobmensa] Failed ${pageUrl}:`, err.message);
+    }
+  }
+  return results;
+}
+
+/**
+ * Source 8: LinkedIn Public Guest Job Search (No login required, sorted newest first)
  */
 async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote"], location = "Hannover, Lower Saxony, Germany", maxAgeDays = 14 } = {}) {
   const results = [];
@@ -266,8 +495,8 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
       const params = new URLSearchParams({
         keywords: q,
         location,
-        f_TPR: `r${tprSeconds}`, // Strict last 14 days
-        sortBy: "DD",            // Most Recent first (catch brand-new jobs immediately!)
+        f_TPR: `r${tprSeconds}`,
+        sortBy: "DD",
         start: "0"
       });
       const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
@@ -314,6 +543,41 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
 }
 
 /**
+ * Source 9: Remotive Public Remote Jobs API (Worldwide / Europe / Germany remote)
+ */
+async function fetchRemotive() {
+  const results = [];
+  try {
+    const res = await fetchWithTimeout("https://remotive.com/api/remote-jobs?limit=40", {
+      headers: getHeaders({ Accept: "application/json" })
+    });
+    if (!res.ok) return results;
+    const data = await res.json();
+    const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+    for (const item of jobs) {
+      const geo = String(item.candidate_required_location || "").toLowerCase();
+      if (geo && !/(worldwide|europe|germany|emea|anywhere|deutschland)/i.test(geo)) continue;
+      results.push({
+        id: makeStableId("remotive", item.id || item.url),
+        source: "remotive",
+        sourceLabel: "Remotive (Remote)",
+        title: item.title || "Remote Job",
+        company: item.company_name || "Remote Company",
+        location: item.candidate_required_location || "Remote (Europe/Worldwide)",
+        remote: true,
+        url: item.url || "",
+        postedAt: item.publication_date || new Date().toISOString(),
+        description: cleanHtml(item.description || "").slice(0, 1000) + ` | Type: ${item.job_type || ""}`,
+        tags: [item.category, item.job_type, ...(item.tags || []).slice(0, 5)].filter(Boolean)
+      });
+    }
+  } catch (err) {
+    console.error("[Source:remotive] Failed:", err.message);
+  }
+  return results;
+}
+
+/**
  * Fetch all requested sources in parallel and deduplicate by URL/ID.
  */
 async function fetchJobsForSources(sourceNames, options = {}) {
@@ -331,8 +595,16 @@ async function fetchJobsForSources(sourceNames, options = {}) {
       tasks.push(fetchStudipSchwarzesBrett());
     } else if (s === "kleinanzeigen-jobs") {
       tasks.push(fetchKleinanzeigenJobs());
+    } else if (s === "stepstone") {
+      tasks.push(fetchStepstone(options.stepstone || {}));
+    } else if (s === "xing-jobs") {
+      tasks.push(fetchXingJobs(options.xing || {}));
+    } else if (s === "jobmensa") {
+      tasks.push(fetchJobmensa());
     } else if (s === "linkedin-guest") {
       tasks.push(fetchLinkedInGuest(options.linkedin || {}));
+    } else if (s === "remotive") {
+      tasks.push(fetchRemotive());
     }
   }
 
@@ -359,6 +631,10 @@ module.exports = {
   fetchArbeitnow,
   fetchLuhUni,
   fetchKleinanzeigenJobs,
+  fetchStepstone,
+  fetchXingJobs,
+  fetchJobmensa,
   fetchLinkedInGuest,
+  fetchRemotive,
   makeStableId
 };
