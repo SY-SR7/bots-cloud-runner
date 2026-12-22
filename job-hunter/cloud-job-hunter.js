@@ -143,13 +143,22 @@ function ensureBotState(cloudState, botId) {
   if (!cloudState.bots[botId]) {
     cloudState.bots[botId] = {
       sentJobIds: [],
+      sentFingerprints: [],
       jobCache: {},
       savedJobs: [],
       lastScanAt: null,
       stats: { scans: 0, totalFetched: 0, totalAccepted: 0, totalSent: 0 }
     };
   }
+  if (!Array.isArray(cloudState.bots[botId].sentFingerprints)) {
+    cloudState.bots[botId].sentFingerprints = [];
+  }
   return cloudState.bots[botId];
+}
+
+function makeJobFingerprint(job) {
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-zäöüß0-9]+/g, " ").trim().slice(0, 80);
+  return `${norm(job.title)}|${norm(job.company)}`;
 }
 
 async function runSingleBotScan(bot, client, botState) {
@@ -159,6 +168,7 @@ async function runSingleBotScan(bot, client, botState) {
   console.log(`[CloudScan:${bot.id}] Fetching from ${(bot.sources || []).join(", ")}...`);
   const jobs = await fetchJobsForSources(bot.sources || [], queryOpts);
   const sentSet = new Set(botState.sentJobIds || []);
+  const sentFpSet = new Set(botState.sentFingerprints || []);
 
   const accepted = [];
   const rejected = [];
@@ -192,12 +202,14 @@ async function runSingleBotScan(bot, client, botState) {
     if (b.evaluation.score !== a.evaluation.score) return b.evaluation.score - a.evaluation.score;
     return ageA - ageB;
   });
-  const newAccepted = accepted.filter(item => !sentSet.has(item.job.id));
+  const newAccepted = accepted.filter(item => !sentSet.has(item.job.id) && !sentFpSet.has(makeJobFingerprint(item.job)));
   const maxAlerts = bot.maxAlertsPerScan || 6;
   let sentCount = 0;
 
   for (const item of newAccepted.slice(0, maxAlerts)) {
     const shortId = item.job.id.slice(0, 32);
+    const fp = makeJobFingerprint(item.job);
+    if (sentFpSet.has(fp)) continue;
     botState.jobCache[shortId] = { job: item.job, evaluation: item.evaluation };
 
     if (client.isConfigured()) {
@@ -205,7 +217,9 @@ async function runSingleBotScan(bot, client, botState) {
       if (res && res.ok) {
         sentCount++;
         botState.sentJobIds.push(item.job.id);
+        botState.sentFingerprints.push(fp);
         sentSet.add(item.job.id);
+        sentFpSet.add(fp);
       } else {
         console.error(`[Telegram:${bot.id}] Send failed:`, res?.description || res?.error || "unknown");
       }
@@ -215,6 +229,9 @@ async function runSingleBotScan(bot, client, botState) {
 
   if (botState.sentJobIds.length > 4000) {
     botState.sentJobIds = botState.sentJobIds.slice(-4000);
+  }
+  if (botState.sentFingerprints.length > 4000) {
+    botState.sentFingerprints = botState.sentFingerprints.slice(-4000);
   }
   const cacheKeys = Object.keys(botState.jobCache || {});
   if (cacheKeys.length > 120) {
