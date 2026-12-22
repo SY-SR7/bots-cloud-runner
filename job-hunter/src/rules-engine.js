@@ -264,6 +264,15 @@ class JobRulesEngine {
       return diagnostics;
     }
 
+    // 5b. Vollzeit-only exclusion (Owner prefers Teilzeit, Minijob, Werkstudent, HiWi, Aushilfe)
+    const partTimeAllowed = /(teilzeit|minijob|mini-job|werkstudent|aushilfe|nebenjob|hiwi|hilfskraft|part-time|part time|geringfügig|538|556|praktik|studentenjob|flexibel|20\s*std|15\s*std|10\s*std)/i;
+    const vollzeitOnly = /(vollzeit|full-time|full time|40\s*stunden|38,5\s*stunden|38\.5\s*stunden)/i;
+    if (rules.excludeVollzeitOnly !== false && vollzeitOnly.test(combined) && !partTimeAllowed.test(combined)) {
+      diagnostics.rejectCode = "VOLLZEIT_ONLY";
+      diagnostics.rejectReason = "Full-time (Vollzeit) only without Teilzeit/Minijob/Werkstudent option";
+      return diagnostics;
+    }
+
     // 6. Computer-work classification
     const computer = this.classifyComputerWork(job, knowledge);
     diagnostics.computer = computer;
