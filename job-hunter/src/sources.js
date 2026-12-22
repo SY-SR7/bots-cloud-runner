@@ -334,12 +334,18 @@ async function fetchStepstone({ urls } = {}) {
         if (!title || title.length < 5) continue;
 
         let company = "StepStone Arbeitgeber";
-        const cmpMatch = inner.match(/data-at="job-item-company-name"[^>]*>([\s\S]*?)<\/[^>]+>/i);
-        if (cmpMatch) company = cleanHtml(cmpMatch[1]) || company;
+        const cmpMatch = inner.match(/data-at="job-item-company-name"[^>]*>([\s\S]*?)<\/(?:a|span|div)>/i);
+        if (cmpMatch) {
+          const cleanedCmp = cleanHtml(cmpMatch[1]);
+          if (cleanedCmp && !cleanedCmp.includes("{") && cleanedCmp.length < 80) company = cleanedCmp;
+        }
 
         let location = pageUrl.includes("homeoffice") ? "Remote (Deutschland)" : "Hannover";
-        const locMatch = inner.match(/data-at="job-item-location"[^>]*>([\s\S]*?)<\/[^>]+>/i);
-        if (locMatch) location = cleanHtml(locMatch[1]) || location;
+        const locMatch = inner.match(/data-at="job-item-location"[^>]*>([\s\S]*?)<\/(?:a|span|div)>/i);
+        if (locMatch) {
+          const cleanedLoc = cleanHtml(locMatch[1]);
+          if (cleanedLoc && !cleanedLoc.includes("{") && cleanedLoc.length < 80) location = cleanedLoc;
+        }
 
         const timeMatch = inner.match(/datetime="([^"]+)"/i);
         const postedAt = timeMatch ? new Date(timeMatch[1]).toISOString() : new Date().toISOString();
@@ -578,6 +584,72 @@ async function fetchRemotive() {
 }
 
 /**
+ * Source 10: jobicco Uni Hannover (Official LUH Kurzzeit- & Aushilfsjobs Portal)
+ */
+async function fetchJobicco() {
+  const results = [];
+  const urls = [
+    "https://jobicco.uni-hannover.de/?page=1&limit=20",
+    "https://jobicco.uni-hannover.de/?page=2&limit=20"
+  ];
+  const seen = new Set();
+
+  for (const pageUrl of urls) {
+    try {
+      const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const rowRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+      let rm;
+      while ((rm = rowRegex.exec(html)) !== null) {
+        const rowHtml = rm[1];
+        const linkMatch = rowHtml.match(/<a[^>]+href="(\/jobs\/[a-z0-9-]+)(?:\?[^"]*)?"[^>]*>([\s\S]*?)<\/a>/i);
+        if (!linkMatch) continue;
+        const relHref = decodeEntities(linkMatch[1]);
+        const jobUrl = `https://jobicco.uni-hannover.de${relHref}`;
+        if (seen.has(jobUrl)) continue;
+        seen.add(jobUrl);
+
+        const title = cleanHtml(linkMatch[2]);
+        if (!title || title.length < 4) continue;
+
+        const rowText = cleanHtml(rowHtml);
+        const dateMatch = rowText.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+        const postedAt = dateMatch
+          ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}T12:00:00.000Z`
+          : new Date().toISOString();
+
+        // Company appears right after the </a> tag before "Veröffentlicht am"
+        const afterAnchor = rowHtml.slice(rowHtml.indexOf("</a>") + 4);
+        const companyRaw = cleanHtml(afterAnchor.split(/Veröffentlicht am|<div/i)[0] || "");
+        const company = companyRaw && companyRaw.length > 1 && companyRaw.length < 90
+          ? companyRaw
+          : "jobicco LUH Arbeitgeber";
+
+        const isRemote = /remote|homeoffice|home office/i.test(`${title} ${company} ${rowText}`);
+
+        results.push({
+          id: makeStableId("jobicco", relHref),
+          source: "jobicco",
+          sourceLabel: "jobicco Uni Hannover",
+          title,
+          company,
+          location: "30167 Hannover",
+          remote: isRemote,
+          url: jobUrl,
+          postedAt,
+          description: `jobicco Uni Hannover (Kurzzeit- / Aushilfsjob für Studierende): ${title} bei ${company}`,
+          tags: ["LUH", "jobicco", "Studentenjob", "Aushilfe", "Hannover"]
+        });
+      }
+    } catch (err) {
+      console.error(`[Source:jobicco] Failed ${pageUrl}:`, err.message);
+    }
+  }
+  return results;
+}
+
+/**
  * Fetch all requested sources in parallel and deduplicate by URL/ID.
  */
 async function fetchJobsForSources(sourceNames, options = {}) {
@@ -605,6 +677,8 @@ async function fetchJobsForSources(sourceNames, options = {}) {
       tasks.push(fetchLinkedInGuest(options.linkedin || {}));
     } else if (s === "remotive") {
       tasks.push(fetchRemotive());
+    } else if (s === "jobicco") {
+      tasks.push(fetchJobicco());
     }
   }
 
@@ -636,5 +710,6 @@ module.exports = {
   fetchJobmensa,
   fetchLinkedInGuest,
   fetchRemotive,
+  fetchJobicco,
   makeStableId
 };
