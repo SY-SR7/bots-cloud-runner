@@ -1,16 +1,18 @@
 /**
  * Tailored Cover Letter & Application Message Generator (German / English)
- * Uses owner-profile.json (derived from Ammar Al Jneidi's CV & Portfolio).
+ * Backed by externalized config/cover-letter-knowledge.json + config/owner-profile.json
+ * so the AI Self-Improvement Loop can continuously upgrade the normal bot's writing quality.
  */
 
 const fs = require("fs");
 const path = require("path");
 
 const PROFILE_PATH = path.join(__dirname, "..", "config", "owner-profile.json");
+const CL_KNOWLEDGE_PATH = path.join(__dirname, "..", "config", "cover-letter-knowledge.json");
 
 function loadProfile() {
   try {
-    return JSON.parse(fs.readFileSync(PROFILE_PATH, "utf8"));
+    return JSON.parse(fs.readFileSync(PROFILE_PATH, "utf8").replace(/^\uFEFF/, ""));
   } catch {
     return {
       fullName: "Ammar Al Jneidi",
@@ -18,6 +20,14 @@ function loadProfile() {
       email: "amjn.inf@gmail.com",
       study: { degree: "B.Sc. Informatik", semester: 5, university: "Leibniz Universität Hannover" }
     };
+  }
+}
+
+function loadCoverLetterKnowledge(customPath = CL_KNOWLEDGE_PATH) {
+  try {
+    return JSON.parse(fs.readFileSync(customPath, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return { projects: [], categoryParagraphs: {}, closingParagraph: {} };
   }
 }
 
@@ -30,29 +40,70 @@ function detectLanguage(job) {
   return enScore > deScore && deScore === 0 ? "en" : "de";
 }
 
+function pickBestProject(job, knowledge, lang) {
+  const combined = `${job.title || ""} ${job.description || ""} ${(job.tags || []).join(" ")}`.toLowerCase();
+  let best = null;
+  let bestHits = 0;
+  for (const proj of knowledge.projects || []) {
+    const hits = (proj.keywords || []).filter(kw => combined.includes(kw.toLowerCase())).length;
+    if (hits > bestHits) {
+      bestHits = hits;
+      best = proj;
+    }
+  }
+  return best && bestHits > 0 ? best[lang] || best.de : null;
+}
+
+function pickCategoryKey(evaluation) {
+  const cats = evaluation?.computer?.categories || [];
+  const priority = [
+    "software_web_dev",
+    "design_media_content",
+    "it_support_admin",
+    "ecommerce_digital_marketing",
+    "data_ai_academic",
+    "office_backoffice_admin"
+  ];
+  for (const p of priority) {
+    if (cats.includes(p)) return p;
+  }
+  return "general_halal";
+}
+
 function generateCoverLetter(job, evaluation, profileOverride = null) {
   const profile = profileOverride || loadProfile();
+  const knowledge = loadCoverLetterKnowledge();
   const lang = detectLanguage(job);
-  const cats = evaluation?.computer?.categories || [];
-  const company = job.company && job.company !== "Kleinanzeigen Inserent" && job.company !== "Unbekannter Arbeitgeber"
+  const catKey = pickCategoryKey(evaluation);
+
+  const company = job.company && job.company !== "Kleinanzeigen Inserent" && job.company !== "Unbekannter Arbeitgeber" && job.company !== "LUH / Schwarzes Brett Hannover"
     ? job.company
-    : "Ihr Team";
+    : null;
+
+  const focusParagraph = knowledge.categoryParagraphs?.[catKey]?.[lang]
+    || knowledge.categoryParagraphs?.general_halal?.[lang]
+    || (lang === "en"
+      ? "As a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover, I work reliably, independently, and adapt quickly to new tasks."
+      : "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover arbeite ich sehr zuverlässig, strukturiert und lerne mich schnell in neue Aufgaben ein.");
+
+  const projectSentence = catKey !== "general_halal" ? pickBestProject(job, knowledge, lang) : null;
+
+  const closing = knowledge.closingParagraph?.[lang]
+    || (lang === "en"
+      ? "I speak German at C1 level and can start at short notice. My CV and enrollment certificate are attached."
+      : "Ich spreche Deutsch auf C1-Niveau (telc Hochschule), bin flexibel und kann kurzfristig starten. Meinen Lebenslauf sowie meine aktuelle Studienbescheinigung füge ich bei.");
 
   if (lang === "en") {
-    const focus = cats.includes("software_web_dev")
-      ? "full-stack web and software development (TypeScript, React/Next.js, Node.js/NestJS, PostgreSQL, Java, Python)"
-      : cats.includes("design_media_content")
-        ? "UI/UX, graphic design, social media content, and Adobe Creative Cloud / Canva"
-        : "IT tools, digital workflows, automation (n8n), and fast onboarding into new software systems";
-
     return [
       `Subject: Application for ${job.title} – ${profile.fullName}`,
       "",
-      `Dear Hiring Team at ${company},`,
+      `Dear Hiring Team${company ? ` at ${company}` : ""},`,
       "",
-      `I am writing to apply for the "${job.title}" position. I am currently a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover with hands-on experience in ${focus}.`,
+      `I am writing to apply for the "${job.title}" position.`,
       "",
-      `I work reliably, independently, and adapt quickly to new software systems and team workflows. My CV and enrollment certificate are attached, and I would be glad to share my portfolio upon request.`,
+      projectSentence ? `${focusParagraph} ${projectSentence}` : focusParagraph,
+      "",
+      closing,
       "",
       `Best regards,`,
       `${profile.fullName}`,
@@ -60,26 +111,16 @@ function generateCoverLetter(job, evaluation, profileOverride = null) {
     ].join("\n");
   }
 
-  let focusParagraph = "Durch mein Informatikstudium (5. Fachsemester, B.Sc.) an der Leibniz Universität Hannover arbeite ich sehr zuverlässig, strukturiert und lerne mich schnell und selbstständig in neue Aufgaben und Abläufe ein.";
-
-  if (cats.includes("software_web_dev")) {
-    focusParagraph = "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover bringe ich praktische Erfahrung in der Full-Stack-Entwicklung (TypeScript, React/Next.js, Node.js/NestJS, Java, Python, PostgreSQL, Git) sowie in modernen KI-Werkzeugen mit.";
-  } else if (cats.includes("design_media_content")) {
-    focusParagraph = "Als Informatikstudent im 5. Fachsemester verbinde ich technisches Verständnis mit sicherer Praxis in Grafikdesign, UI/UX, Foto-/Videobearbeitung (Adobe Photoshop, Premiere, After Effects, Illustrator, Canva) und Social-Media-Content.";
-  } else if (cats.includes("office_backoffice_admin") || cats.includes("ecommerce_digital_marketing") || cats.includes("it_support_admin")) {
-    focusParagraph = "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover bin ich sehr routiniert im Umgang mit Computern, Web- und Verwaltungssystemen, Datenpflege, Workflow-Automatisierung (n8n) sowie IT-Support und arbeite mich schnell in neue Tools ein.";
-  }
-
   return [
     `Betreff: Bewerbung als ${job.title} – ${profile.fullName}`,
     "",
-    `Sehr geehrte Damen und Herren${company !== "Ihr Team" ? ` bei ${company}` : ""},`,
+    `Sehr geehrte Damen und Herren${company ? ` bei ${company}` : ""},`,
     "",
     `mit großem Interesse habe ich Ihre Stellenausschreibung als „${job.title}“ gesehen und bewerbe mich hiermit um diese Position.`,
     "",
-    focusParagraph,
+    projectSentence ? `${focusParagraph} ${projectSentence}` : focusParagraph,
     "",
-    `Ich spreche Deutsch auf C1-Niveau (telc Hochschule), bin flexibel, teamfähig und kann kurzfristig starten. Meinen Lebenslauf sowie meine aktuelle Studienbescheinigung füge ich dieser Bewerbung bei.`,
+    closing,
     "",
     `Über eine Rückmeldung oder ein kurzes Kennenlernen freue ich mich sehr.`,
     "",
@@ -89,4 +130,4 @@ function generateCoverLetter(job, evaluation, profileOverride = null) {
   ].join("\n");
 }
 
-module.exports = { generateCoverLetter, detectLanguage, loadProfile };
+module.exports = { generateCoverLetter, detectLanguage, loadProfile, loadCoverLetterKnowledge, CL_KNOWLEDGE_PATH };
