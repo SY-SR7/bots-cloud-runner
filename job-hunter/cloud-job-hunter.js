@@ -302,10 +302,13 @@ async function runSingleBotScan(bot, client, botState) {
       company: job.company,
       location: job.location,
       url: job.url,
+      description: String(job.description || "").slice(0, 500),
+      tags: (job.tags || []).slice(0, 8),
       score: evaluation.score,
       halal: evaluation.halal?.status,
       computerCategories: evaluation.computer?.categories || [],
-      matchedSkills: evaluation.matchedSkills || []
+      matchedSkills: evaluation.matchedSkills || [],
+      normalCoverLetterDraft: generateCoverLetter(job, evaluation)
     })),
     sampleRejected: rejected.slice(0, 35)
   };
@@ -327,7 +330,7 @@ async function pollBotTelegram(bot, client, botState, feedbackList) {
         const chatId = cq.message?.chat?.id || client.chatId;
         await client.answerCallbackQuery(cq.id, "تم إرسال المسودة السريعة وجاري صياغة نسخة الذكاء الاصطناعي ✨");
         await client.sendMessage(
-          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي (Gemini Neon) لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (تصل خلال ثوانٍ طالما اللابتوب مفتوح)...</i>`,
+          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (تصل خلال ثوانٍ طالما اللابتوب مفتوح)...</i>`,
           { chatId }
         );
         await enqueueCoverLetterRequest({
