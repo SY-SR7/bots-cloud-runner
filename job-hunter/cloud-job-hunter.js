@@ -24,6 +24,7 @@ const WORKFLOW_FILE = process.env.JOB_WORKFLOW_FILE || "job-hunter.yml";
 const GIST_STATE_FILE = "job-hunter-state.json";
 const GIST_SNAPSHOT_FILE = "job-hunter-snapshot.json";
 const GIST_FEEDBACK_FILE = "job-hunter-feedback.json";
+const GIST_CL_QUEUE_FILE = "job-hunter-cl-requests.json";
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -86,6 +87,45 @@ async function saveCloudGistData({ state, snapshot, feedback }) {
     }
   } catch (err) {
     console.error("[Gist] Save error:", err.message);
+  }
+}
+
+async function enqueueCoverLetterRequest(entry) {
+  if (!GITHUB_TOKEN || !GITHUB_GIST_ID) return;
+  try {
+    const res = await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, {
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "job-hunter-cloud"
+      }
+    });
+    let queue = [];
+    if (res.ok) {
+      const gist = await res.json();
+      const raw = gist.files?.[GIST_CL_QUEUE_FILE]?.content;
+      if (raw) {
+        try { queue = JSON.parse(raw); } catch {}
+      }
+    }
+    if (!Array.isArray(queue)) queue = [];
+    queue.push(entry);
+    await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "User-Agent": "job-hunter-cloud"
+      },
+      body: JSON.stringify({
+        files: {
+          [GIST_CL_QUEUE_FILE]: { content: JSON.stringify(queue.slice(-40), null, 2) }
+        }
+      })
+    });
+  } catch (err) {
+    console.error("[Gist:CLQueue] Enqueue failed:", err.message);
   }
 }
 
@@ -284,8 +324,22 @@ async function pollBotTelegram(bot, client, botState, feedbackList) {
 
       if (action === "cl" && cached) {
         const letter = generateCoverLetter(cached.job, cached.evaluation);
-        await client.answerCallbackQuery(cq.id, "تم تجهيز رسالة التقديم ✉️");
-        await client.sendMessage(`✉️ <b>رسالة التقديم المقترحة:</b>\n\n<pre>${escapeHtml(letter)}</pre>`, { chatId: cq.message?.chat?.id });
+        const chatId = cq.message?.chat?.id || client.chatId;
+        await client.answerCallbackQuery(cq.id, "تم إرسال المسودة السريعة وجاري صياغة نسخة الذكاء الاصطناعي ✨");
+        await client.sendMessage(
+          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي (Gemini Neon) لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (تصل خلال ثوانٍ طالما اللابتوب مفتوح)...</i>`,
+          { chatId }
+        );
+        await enqueueCoverLetterRequest({
+          requestId: `cl_${Date.now()}_${shortId.slice(0, 8)}`,
+          botId: bot.id,
+          chatId: String(chatId),
+          job: cached.job,
+          evaluation: cached.evaluation,
+          normalDraft: letter,
+          status: "pending",
+          requestedAt: new Date().toISOString()
+        });
       } else if (action === "save" && cached) {
         if (!botState.savedJobs.some(s => s.id === cached.job.id)) {
           botState.savedJobs.push({ id: cached.job.id, title: cached.job.title, company: cached.job.company, url: cached.job.url, savedAt: new Date().toISOString() });
