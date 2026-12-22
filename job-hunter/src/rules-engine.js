@@ -247,11 +247,12 @@ class JobRulesEngine {
       return diagnostics;
     }
 
-    // 4. Hard exclusions (Ausbildung-only, LKW, Pflegefachkraft, etc.)
+    // 4. Hard exclusions (Ausbildung-only, LKW, Pflegefachkraft, Weiterbildung traps, etc.)
+    const titleAndCompanyNorm = normalizeText(`${job.title} ${job.company}`);
     for (const ex of knowledge.generalHardExclusions || []) {
-      if (keywordMatches(titleNorm, ex)) {
+      if (keywordMatches(titleAndCompanyNorm, ex)) {
         diagnostics.rejectCode = "HARD_EXCLUDED_ROLE";
-        diagnostics.rejectReason = `Excluded role type in title: "${ex}"`;
+        diagnostics.rejectReason = `Excluded role/provider: "${ex}"`;
         return diagnostics;
       }
     }
@@ -264,12 +265,27 @@ class JobRulesEngine {
       return diagnostics;
     }
 
-    // 5b. Vollzeit-only exclusion (Owner prefers Teilzeit, Minijob, Werkstudent, HiWi, Aushilfe)
-    const partTimeAllowed = /(teilzeit|minijob|mini-job|werkstudent|aushilfe|nebenjob|hiwi|hilfskraft|part-time|part time|geringfügig|538|556|praktik|studentenjob|flexibel|20\s*std|15\s*std|10\s*std)/i;
-    const vollzeitOnly = /(vollzeit|full-time|full time|40\s*stunden|38,5\s*stunden|38\.5\s*stunden)/i;
-    if (rules.excludeVollzeitOnly !== false && vollzeitOnly.test(combined) && !partTimeAllowed.test(combined)) {
+    // 5b. Strict Teilzeit / Minijob / Werkstudent / HiWi / Aushilfe enforcement
+    const partTimeAllowed = /(teilzeit|minijob|mini-job|werkstudent|werkstudierend|aushilfe|nebenjob|hiwi|hilfskraft|studentische|working\s*student|part-time|part\s*time|geringfügig|538|556|praktik|studentenjob|student\*?in|20\s*std|15\s*std|10\s*std|10\s*[-–]\s*20\s*stunden|15\s*[-–]\s*20\s*stunden)/i;
+    const vollzeitOnly = /(vollzeit|full-time|full\s*time|40\s*stunden|38,5\s*stunden|38\.5\s*stunden|39\s*stunden|festanstellung)/i;
+    const fullTimeSalary = /(?:\b(?:3[5-9]|[4-9]\d|1\d\d)\s*(?:\.\s*000|,\s*000|000|k)\b|\b(?:3[5-9]|[4-9]\d|1\d\d)\s*[-–]\s*(?:[4-9]\d|1\d\d)\s*(?:k|(?:\.|,)?000)\b|jahresgehalt|bruttojahresgehalt|jahresbrutto)/i;
+    const hasPartTimeSignal = partTimeAllowed.test(combined);
+
+    if (rules.excludeVollzeitOnly !== false && vollzeitOnly.test(combined) && !hasPartTimeSignal) {
       diagnostics.rejectCode = "VOLLZEIT_ONLY";
       diagnostics.rejectReason = "Full-time (Vollzeit) only without Teilzeit/Minijob/Werkstudent option";
+      return diagnostics;
+    }
+
+    if (rules.excludeVollzeitOnly !== false && fullTimeSalary.test(combined) && !hasPartTimeSignal) {
+      diagnostics.rejectCode = "VOLLZEIT_SALARY_IMPLIED";
+      diagnostics.rejectReason = "Full-time annual salary (e.g. 40k-80k+/year) detected without Teilzeit/Werkstudent option";
+      return diagnostics;
+    }
+
+    if (rules.requirePartTimeOrStudent !== false && !hasPartTimeSignal) {
+      diagnostics.rejectCode = "NO_PARTTIME_SIGNAL";
+      diagnostics.rejectReason = "Missing explicit Teilzeit / Minijob / Werkstudent / HiWi / Aushilfe contract type";
       return diagnostics;
     }
 
