@@ -28,6 +28,8 @@ jobs:
           JOB_BOT_CONFIG_JSON: ${{ secrets.JOB_BOT_CONFIG_JSON }}
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ secrets.GIST_ID }}
+          STUDIP_USERNAME: ${{ secrets.STUDIP_USERNAME }}
+          STUDIP_PASSWORD: ${{ secrets.STUDIP_PASSWORD }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           JOB_SHIFT_MINUTES: '24'
           JOB_WORKFLOW_FILE: 'job-hunter.yml'
