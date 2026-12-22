@@ -155,8 +155,16 @@ class JobRulesEngine {
     const remoteKws = knowledge.remoteKeywords || [];
     const hannoverKws = knowledge.hannoverLocationKeywords || [];
 
-    const isInHannover = hannoverKws.some(kw => keywordMatches(locOnlyNorm, kw)) ||
-      locOnlyNorm.includes("hannover");
+    const titleNorm = normalizeText(job.title);
+    const otherRegionCities = ["braunschweig", "göttingen", "goettingen", "wolfsburg", "celle", "peine", "hameln", "goslar", "salzgitter"];
+    const titleMentionsOtherCity = otherRegionCities.some(c => keywordMatches(titleNorm, c));
+    const titleMentionsHannover = hannoverKws.some(kw => keywordMatches(titleNorm, kw)) || titleNorm.includes("hannover");
+    const isBroadMetroRegion = locOnlyNorm.includes("metropolregion") && !titleMentionsHannover;
+
+    const isInHannover = !(isBroadMetroRegion && titleMentionsOtherCity) && (
+      hannoverKws.some(kw => keywordMatches(locOnlyNorm, kw)) ||
+      locOnlyNorm.includes("hannover")
+    );
 
     const hasRemoteSignal = Boolean(job.remote) || remoteKws.some(kw => keywordMatches(fullNorm, kw));
     const hasOnlineInterviewSignal = /(online[\s-]*interview|video[\s-]*interview|videocall|bewerbungsgespräch\s*online|per\s*video|zoom|teams[\s-]*gespräch)/i.test(fullNorm);
