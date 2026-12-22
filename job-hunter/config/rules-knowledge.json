@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
-  "lastUpdated": "2026-12-22T02:21:01.193Z",
+  "version": "1.0.5",
+  "lastUpdated": "2026-12-22T15:20:27.445Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -61,7 +61,8 @@
         "finanz informatik",
         "finance & beratung",
         "finanzberatung",
-        "hdi group"
+        "hdi group",
+        "financial services"
       ],
       "alcohol_nightlife": [
         "alkohol",
