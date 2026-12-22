@@ -161,13 +161,15 @@ class JobRulesEngine {
     const titleMentionsHannover = hannoverKws.some(kw => keywordMatches(titleNorm, kw)) || titleNorm.includes("hannover");
     const isBroadMetroRegion = locOnlyNorm.includes("metropolregion") && !titleMentionsHannover;
 
+    const hannoverPlz = /\b30[0-9]{3}\b/.test(locOnlyNorm) || /\b31(?:2[0-9]{2}|3[0-9]{2}|5[0-9]{2}|6[0-9]{2}|8[0-9]{2})\b/.test(locOnlyNorm);
     const isInHannover = !(isBroadMetroRegion && titleMentionsOtherCity) && (
+      hannoverPlz ||
       hannoverKws.some(kw => keywordMatches(locOnlyNorm, kw)) ||
       locOnlyNorm.includes("hannover")
     );
 
     const hasRemoteSignal = Boolean(job.remote) || remoteKws.some(kw => keywordMatches(fullNorm, kw));
-    const hasOnlineInterviewSignal = /(online[\s-]*interview|video[\s-]*interview|videocall|bewerbungsgespräch\s*online|per\s*video|zoom|teams[\s-]*gespräch)/i.test(fullNorm);
+    const hasOnlineInterviewSignal = /(online[\s-]*interview|video[\s-]*interview|videocall|bewerbungsgespräch\s*online|per\s*video|vorstellungsgespräch\s*online)/i.test(fullNorm);
     const hasMandatoryOnsiteElsewhere = !isInHannover && /(präsenzpflicht|vor ort in (?!hannover)|anwesenheitspflicht|keine remote|kein homeoffice|100%\s*vor\s*ort)/i.test(fullNorm);
     const isRemote = hasRemoteSignal && !hasMandatoryOnsiteElsewhere;
 
@@ -305,10 +307,19 @@ class JobRulesEngine {
 
     // 6. Computer-work classification
     const computer = this.classifyComputerWork(job, knowledge);
+    // Prevent physical jobs (e.g. "Reinigungskraft für Büro", "Kundenservice und Lager", "Anhängerservice")
+    // from leaking into job-computer-field unless title explicitly signals real IT/software/design/digital work
+    const physicalNonComputerTitle = /(reinigungskraft|putzhilfe|gebäudereinigung|hausmeister|fahrzeugpfleger|anhängerservice|lagerhelfer|lagermitarbeiter|kommissionier|staplerfahrer|kurierfahrer|auslieferungsfahrer|zusteller|umzugshelfer|küchenhilfe|küchenhelfer|gärtner|und\s*lager|im\s*lager|im\s*verkauf|warenverräumung)/i;
+    const realTechTitle = /(software|entwickler|developer|informatik|it[\s-]|web|frontend|backend|full[\s-]*stack|data|daten|ki\b|ai\b|design|grafik|video|social\s*media|seo|e-commerce|onlineshop|sap|devops|qa\b|helpdesk|support\s*specialist|backoffice|sachbearbeiter)/i;
+    if (physicalNonComputerTitle.test(titleNorm) && !realTechTitle.test(titleNorm)) {
+      computer.isComputerWork = false;
+      computer.confidence = "NONE";
+      computer.categories = [];
+    }
     diagnostics.computer = computer;
     if (rules.requireComputerWork && !computer.isComputerWork) {
       diagnostics.rejectCode = "NOT_COMPUTER_WORK";
-      diagnostics.rejectReason = "No computer/IT/office/digital work keywords matched";
+      diagnostics.rejectReason = "No computer/IT/office/digital work keywords matched (or physical non-IT role)";
       return diagnostics;
     }
 
