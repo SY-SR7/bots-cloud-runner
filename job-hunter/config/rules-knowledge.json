@@ -1,6 +1,6 @@
 {
-  "version": "1.0.11",
-  "lastUpdated": "2026-12-23T13:14:30.245Z",
+  "version": "1.0.12",
+  "lastUpdated": "2026-12-23T17:14:25.938Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -252,7 +252,8 @@
       "quality assurance",
       "tester",
       "automatisierung",
-      "n8n"
+      "n8n",
+      "webteam"
     ],
     "it_support_admin": [
       "it-support",
