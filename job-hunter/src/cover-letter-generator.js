@@ -76,7 +76,7 @@ function generateCoverLetter(job, evaluation, profileOverride = null) {
   const lang = detectLanguage(job);
   const catKey = pickCategoryKey(evaluation);
 
-  const company = job.company && job.company !== "Kleinanzeigen Inserent" && job.company !== "Unbekannter Arbeitgeber" && job.company !== "LUH / Schwarzes Brett Hannover"
+  const company = job.company && job.company !== "Kleinanzeigen Inserent" && job.company !== "Unbekannter Arbeitgeber" && job.company !== "LUH / Schwarzes Brett Hannover" && job.company !== "XING Arbeitgeber"
     ? job.company
     : null;
 
