@@ -14,12 +14,7 @@ function loadProfile() {
   try {
     return JSON.parse(fs.readFileSync(PROFILE_PATH, "utf8").replace(/^\uFEFF/, ""));
   } catch {
-    return {
-      fullName: "Ammar Al Jneidi",
-      city: "Hannover",
-      email: "amjn.inf@gmail.com",
-      study: { degree: "B.Sc. Informatik", semester: 5, university: "Leibniz Universität Hannover" }
-    };
+    return { fullName: "", city: "", email: "", study: {} };
   }
 }
 

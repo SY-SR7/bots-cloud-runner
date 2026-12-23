@@ -23,6 +23,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Load private config
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+        run: node job-hunter/restore-private.js
+
       - name: Run 24/7 Cloud Job Hunter Shift
         env:
           JOB_BOT_CONFIG_JSON: ${{ secrets.JOB_BOT_CONFIG_JSON }}
