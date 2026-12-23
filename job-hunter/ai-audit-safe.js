@@ -5,7 +5,7 @@
 const { execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
-const { askAgentForJson, addCoverLetterTip } = require("./src/safe-agent.js");
+const { askAgentForJson, addCoverLetterTip, EDITS_HELP } = require("./src/safe-agent.js");
 const { applyKnowledgeImprovement } = require("./src/ai-audit-engine.js");
 // Cloud runner: the Gemini API. Laptop: the locked-down Antigravity CLI.
 const ask = process.env.GEMINI_API_KEY ? require("./src/cloud-ai.js").askGeminiJson : (prompt) => askAgentForJson(prompt, 260000);
@@ -35,6 +35,7 @@ function buildPrompt() {
   const snapshot = read(path.join(DIR, "data", "raw-scan-snapshot.json"), { bots: [] });
   const feedback = read(path.join(DIR, "data", "user-feedback.json"), []);
   const rules = read(RULES, {});
+  const letters = read(LETTERS, {});
   const jobs = (snapshot.bots || []).map((b) => ({
     botId: b.botId,
     accepted: (b.topAccepted || []).slice(0, 10).map((j) => ({
@@ -53,7 +54,9 @@ function buildPrompt() {
     "The owner wants part-time, mini-job, working-student, HiWi or temporary jobs in Hannover (remote Germany for computer jobs), and none related to interest banking, insurance, alcohol, pork, music or gambling.",
     "Find wrong accepts and wrong rejects, and weak points in the draft cover letters.",
     `Allowed actions: ${[...ACTIONS].join(", ")}. Categories for add-haram-keyword: ${Object.keys(rules.haramCompliance?.strictRejectCategories || {}).join(", ")}. Categories for add-computer-keyword: ${Object.keys(rules.computerWorkCategories || {}).join(", ")}.`,
-    'Answer with JSON only: {"learn":[{"action":"","category":"","keyword":"","reason":""}],"tips":[{"jobTitle":"","difference":"","why":"","ruleApplied":""}],"summary":""}. At most 8 learn entries and 3 tips; empty lists are fine.',
+    'Answer with JSON only: {"learn":[{"action":"","category":"","keyword":"","reason":""}],"tips":[{"jobTitle":"","difference":"","why":"","ruleApplied":""}],"edits":[],"summary":""}. At most 8 learn entries and 3 tips; empty lists are fine.',
+    EDITS_HELP,
+    `LETTER TEXTS: ${anonymous(JSON.stringify({ projects: letters.projects?.map((p) => ({ id: p.id, keywords: p.keywords })), categoryParagraphs: letters.categoryParagraphs, closingParagraph: letters.closingParagraph }))}`,
     `DATA: ${anonymous(JSON.stringify({ feedback: feedback.slice(-20), jobs }))}`
   ].join("\n");
 }
@@ -86,6 +89,7 @@ async function main() {
   for (const tip of (Array.isArray(answer.tips) ? answer.tips : []).slice(0, 3)) {
     if (addCoverLetterTip(LETTERS, tip)) changes++;
   }
+  if (addCoverLetterTip(LETTERS, null, answer.edits)) changes++;
 
   if (changes) {
     try {

@@ -139,7 +139,7 @@ async function sendCloudAiLetter(client, chatId, job, draft) {
     const result = await writeAiLetter(job, draft);
     const note = result.learnedNote ? `\n\n🧠 <b>تطوير البوت العادي:</b> ${escapeHtml(result.learnedNote)}` : "";
     await client.sendMessage(`✨ <b>رسالة التقديم المخصّصة بالذكاء الاصطناعي:</b>\n\n<pre>${escapeHtml(result.coverLetter)}</pre>${note}`, { chatId });
-    if (result.learnedNote && addCoverLetterTip(LETTERS, result.tip)) await save("cover-letter-knowledge.json", LETTERS);
+    if (addCoverLetterTip(LETTERS, result.learnedNote ? result.tip : null, result.edits)) await save("cover-letter-knowledge.json", LETTERS);
     return true;
   } catch (err) {
     console.error("[AI] Cloud letter failed:", err.message);
