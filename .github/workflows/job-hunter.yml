@@ -39,4 +39,5 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           JOB_SHIFT_MINUTES: '24'
           JOB_WORKFLOW_FILE: 'job-hunter.yml'
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node job-hunter/cloud-job-hunter.js

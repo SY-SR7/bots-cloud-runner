@@ -1,0 +1,44 @@
+name: AI Review (job filter and cover letters)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */2 * * *'
+
+concurrency:
+  group: ai-review
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.GEMINI_API_KEY != ''
+
+      - uses: actions/setup-node@v4
+        if: env.GEMINI_API_KEY != ''
+        with:
+          node-version: '22'
+
+      - name: Review
+        if: env.GEMINI_API_KEY != ''
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+        run: node job-hunter/ai-review-cloud.js
+
+      - name: Save new rule keywords
+        if: env.GEMINI_API_KEY != ''
+        run: |
+          git diff --quiet job-hunter/config/rules-knowledge.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "ai-review: new filter keywords" job-hunter/config/rules-knowledge.json
+          git pull --rebase && git push

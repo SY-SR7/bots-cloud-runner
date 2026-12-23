@@ -13,6 +13,9 @@ const path = require("path");
 const { JobRulesEngine } = require("./src/rules-engine.js");
 const { fetchJobsForSources } = require("./src/sources.js");
 const { generateCoverLetter } = require("./src/cover-letter-generator.js");
+const { writeAiLetter, LETTERS } = require("./src/cloud-ai.js");
+const { addCoverLetterTip } = require("./src/safe-agent.js");
+const { save } = require("./restore-private.js");
 const { TelegramJobClient, escapeHtml } = require("./src/telegram-client.js");
 
 const GITHUB_TOKEN = (process.env.GIST_TOKEN || process.env.GITHUB_TOKEN || "").trim();
@@ -126,6 +129,21 @@ async function enqueueCoverLetterRequest(entry) {
     });
   } catch (err) {
     console.error("[Gist:CLQueue] Enqueue failed:", err.message);
+  }
+}
+
+// Writes the AI letter right here; false means the laptop queue should handle it instead.
+async function sendCloudAiLetter(client, chatId, job, draft) {
+  if (!process.env.GEMINI_API_KEY) return false;
+  try {
+    const result = await writeAiLetter(job, draft);
+    const note = result.learnedNote ? `\n\n🧠 <b>تطوير البوت العادي:</b> ${escapeHtml(result.learnedNote)}` : "";
+    await client.sendMessage(`✨ <b>رسالة التقديم المخصّصة بالذكاء الاصطناعي:</b>\n\n<pre>${escapeHtml(result.coverLetter)}</pre>${note}`, { chatId });
+    if (result.learnedNote && addCoverLetterTip(LETTERS, result.tip)) await save("cover-letter-knowledge.json", LETTERS);
+    return true;
+  } catch (err) {
+    console.error("[AI] Cloud letter failed:", err.message);
+    return false;
   }
 }
 
@@ -330,10 +348,10 @@ async function pollBotTelegram(bot, client, botState, feedbackList) {
         const chatId = cq.message?.chat?.id || client.chatId;
         await client.answerCallbackQuery(cq.id, "تم إرسال المسودة السريعة وجاري صياغة نسخة الذكاء الاصطناعي ✨");
         await client.sendMessage(
-          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (تصل خلال ثوانٍ طالما اللابتوب مفتوح)...</i>`,
+          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (${process.env.GEMINI_API_KEY ? "تصل خلال ثوانٍ" : "تصل خلال ثوانٍ طالما اللابتوب مفتوح"})...</i>`,
           { chatId }
         );
-        await enqueueCoverLetterRequest({
+        if (!(await sendCloudAiLetter(client, String(chatId), cached.job, letter))) await enqueueCoverLetterRequest({
           requestId: `cl_${Date.now()}_${shortId.slice(0, 8)}`,
           botId: bot.id,
           chatId: String(chatId),
