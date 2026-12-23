@@ -1,26 +1,77 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.6",
   "lastUpdated": "2026-12-23T03:14:00Z",
   "updatedBy": "ai-audit-cycle",
   "projects": [
     {
       "id": "lpeep",
       "name": "Lpeep (KI-gestützter Multi-Vendor-Marktplatz)",
-      "keywords": ["next.js", "nextjs", "react", "typescript", "nestjs", "node.js", "nodejs", "postgresql", "full-stack", "fullstack", "web", "ki", "ai", "playwright", "e-commerce", "marketplace", "shop", "online-shop", "automatisierung", "api"],
+      "keywords": [
+        "next.js",
+        "nextjs",
+        "react",
+        "typescript",
+        "nestjs",
+        "node.js",
+        "nodejs",
+        "postgresql",
+        "full-stack",
+        "fullstack",
+        "web",
+        "ki",
+        "ai",
+        "playwright",
+        "e-commerce",
+        "marketplace",
+        "shop",
+        "online-shop",
+        "automatisierung",
+        "api"
+      ],
       "de": "In meinem eigenen Full-Stack-Projekt „Lpeep“ (Next.js, NestJS, TypeScript, PostgreSQL) entwickle ich eine skalierbare Multi-Vendor-Plattform mit KI-Suche (CLIP/Whisper), sauberer Architektur und automatisierten Playwright-Tests.",
       "en": "In my full-stack project Lpeep (Next.js, NestJS, TypeScript, PostgreSQL), I built a multi-vendor platform with AI search (CLIP/Whisper), clean backend architecture, and Playwright E2E tests."
     },
     {
       "id": "khabiaa",
       "name": "Khabiaa (Webplattform mit GIS, PDF & Excel-Export)",
-      "keywords": ["supabase", "gis", "leaflet", "excel", "excel-export", "pdf", "daten", "datenanalyse", "reporting", "verwaltung", "portal", "rollensystem", "rbac", "offline", "next.js", "web", "dashboard", "backoffice"],
+      "keywords": [
+        "supabase",
+        "gis",
+        "leaflet",
+        "excel",
+        "excel-export",
+        "pdf",
+        "daten",
+        "datenanalyse",
+        "reporting",
+        "verwaltung",
+        "portal",
+        "rollensystem",
+        "rbac",
+        "offline",
+        "next.js",
+        "web",
+        "dashboard",
+        "backoffice"
+      ],
       "de": "Mit „Khabiaa“ (Next.js/Supabase) habe ich eine praxisnahe Verwaltungsplattform mit interaktiven Karten, automatischen PDF-Belegen, Excel-Exporten und feingranularem Rollensystem umgesetzt.",
       "en": "With Khabiaa (Next.js/Supabase), I built a practical management platform featuring interactive GIS maps, automated PDF receipts, Excel exports, and role-based access control."
     },
     {
       "id": "securecalculator",
       "name": "SecureCalculator (Android-App mit AES-256-GCM)",
-      "keywords": ["android", "kotlin", "c++", "security", "sicherheit", "verschlüsselung", "mobile", "app", "kryptografie", "sql"],
+      "keywords": [
+        "android",
+        "kotlin",
+        "c++",
+        "security",
+        "sicherheit",
+        "verschlüsselung",
+        "mobile",
+        "app",
+        "kryptografie",
+        "sql"
+      ],
       "de": "Zudem habe ich mit „SecureCalculator“ (Kotlin/C++ NDK) eine sicherheitsorientierte Android-App mit AES-256-GCM-Verschlüsselung und lokaler SQLCipher-Datenbank entwickelt.",
       "en": "Additionally, I developed SecureCalculator (Kotlin/C++ NDK), a security-focused Android app using AES-256-GCM encryption and SQLCipher."
     }
@@ -80,6 +131,27 @@
       "difference": "Excluded placeholder company 'StepStone Arbeitgeber' from salutation",
       "why": "Prevented awkward 'bei StepStone Arbeitgeber' greetings on StepStone listings where the real employer name is not exposed.",
       "ruleApplied": "cover-letter-generator.js ignores 'StepStone Arbeitgeber'"
+    },
+    {
+      "date": "2026-12-23",
+      "jobTitle": "Werkstudent (m/w/d) Online Marketing & Shop Management - 100 % Homeoffice",
+      "difference": "Replace the generic salutation 'Sehr geehrte Damen und Herren,' with the actual employer name from the listing text (e.g., Nutrition-Plus).",
+      "why": "The scraper recorded company as 'XING Arbeitgeber' across multiple XING listings, so drafts miss personalization even when the real company name appears in the snippet.",
+      "ruleApplied": "Extract real employer name from listing text before generating the cover letter salutation."
+    },
+    {
+      "date": "2026-12-23",
+      "jobTitle": "Werkstudent KI & Prozessautomatisierung (m/w/d), Beneckeallee 30, 30419 Hannover",
+      "difference": "Strip the street address and '(m/w/d)' from the Betreff line so it reads 'Betreff: Bewerbung als Werkstudent KI & Prozessautomatisierung – Ammar Al Jneidi'.",
+      "why": "Pasting the raw scraped title including location and gender tags makes the subject line look automated and cluttered.",
+      "ruleApplied": "Clean job titles in the subject line by removing addresses, locations, and '(m/w/d)' tags."
+    },
+    {
+      "date": "2026-12-23",
+      "jobTitle": "Mitarbeiter (m/w/d) Kundenservice und Lager – Teilzeit 20 Std./Woche",
+      "difference": "Lead with a role-specific sentence highlighting customer service/IT skills instead of the generic 'mit großem Interesse habe ich Ihre Stellenausschreibung'.",
+      "why": "Every draft in the batch starts with the exact same template phrase, which weakens relevance; also verify whether the 'Lager' (warehouse) portion is acceptable for job-computer-field.",
+      "ruleApplied": "Avoid generic opening templates and flag hybrid physical/warehouse roles for review in the computer-field bot."
     }
   ]
 }
