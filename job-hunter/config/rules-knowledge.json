@@ -1,6 +1,6 @@
 {
-  "version": "1.0.13",
-  "lastUpdated": "2026-12-23T21:15:19.675Z",
+  "version": "1.0.15",
+  "lastUpdated": "2026-12-23T23:14:47.022Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -359,7 +359,8 @@
       "salesforce",
       "marketplace manager",
       "shop management",
-      "content-marketing"
+      "content-marketing",
+      "tiktok shop"
     ],
     "remote_customer_chat_support": [
       "kundenservice",
@@ -426,7 +427,8 @@
       "part_time",
       "part-time",
       "contractor",
-      "freelance"
+      "freelance",
+      "studentische hilfskräfte"
     ],
     "seniorExclude": [
       "senior ",
