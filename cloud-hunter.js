@@ -12,7 +12,7 @@ const { MessageGenerator } = require("./src/message-generator.js");
 const { inspectListingImages } = require("./src/image-ocr-helper.js");
 
 const GITHUB_TOKEN = (process.env.GIST_TOKEN || process.env.GITHUB_TOKEN || "").trim();
-const GITHUB_GIST_ID = (process.env.GIST_ID || process.env.GITHUB_GIST_ID || "b990aa1d340a72ea10c45fcfa49937fd").trim();
+const GITHUB_GIST_ID = (process.env.GIST_ID || process.env.GITHUB_GIST_ID || "").trim();
 const GITHUB_REPOSITORY = (process.env.GITHUB_REPOSITORY || "SY-SR7/macbook-cloud-runner").trim();
 const SHIFT_MINUTES = Math.max(10, parseInt(process.env.SHIFT_MINUTES || "25", 10) || 25);
 const BASE_SCAN_SECONDS = Math.max(45, parseInt(process.env.SCAN_INTERVAL_SECONDS || "55", 10) || 55);
@@ -517,13 +517,13 @@ class BotHunterInstance {
       globalFingerprintsByChat[chatKey] = globalFingerprintsByChat[chatKey].filter(e => e && (now - (e.ts || 0)) < FP_TTL_MS);
 
       if (globalDeliveredByChat[chatKey].includes(adId)) {
-        console.log(`[${this.id}:DEDUP] Skipping ad ${adId} for subscriber ${chatKey} (already delivered).`);
+        console.log(`[${this.id}:DEDUP] Skipping ad ${adId} for subscriber [chat] (already delivered).`);
         continue;
       }
 
       const dupFp = globalFingerprintsByChat[chatKey].find(e => e.fp === fp);
       if (dupFp) {
-        console.log(`[${this.id}:DEDUP] Skipping reposted duplicate [${adId}] "${itemData.title}" (${itemData.price}€) for ${chatKey} (matches [${dupFp.adId}]).`);
+        console.log(`[${this.id}:DEDUP] Skipping reposted duplicate [${adId}] "${itemData.title}" (${itemData.price}€) for [chat] (matches [${dupFp.adId}]).`);
         globalDeliveredByChat[chatKey].push(adId);
         if (globalDeliveredByChat[chatKey].length > 4500) {
           globalDeliveredByChat[chatKey] = globalDeliveredByChat[chatKey].slice(-4000);
@@ -1029,7 +1029,7 @@ class BotHunterInstance {
 
       if (!isSubscribed) {
         if (this.subscribers.length >= maxSubs) {
-          console.log(`[${this.id}] Blocked unauthorized user ${chatId} (${msg.from?.first_name || ""}) - bot locked.`);
+          console.log(`[${this.id}] Blocked unauthorized user [chat] - bot locked.`);
           await this.sendHtml(
             chatId,
             `⛔ <b>عذراً، هذا البوت خاص ومقفل للمشتركين المصرح لهم فقط.</b>\nلا يمكن استقبال مستخدمين جدد.`
@@ -1040,7 +1040,7 @@ class BotHunterInstance {
         this.subscribers.push(chatId);
         this.saveLocalState();
         scheduleGistSync();
-        console.log(`[${this.id}] Registered new friend: ${chatId} (${msg.from?.first_name || ""}). Total: ${this.subscribers.length}/${maxSubs}`);
+        console.log(`[${this.id}] Registered new friend: [chat]. Total: ${this.subscribers.length}/${maxSubs}`);
 
         if (this.cfg.telegramChatId && chatId !== String(this.cfg.telegramChatId)) {
           const friendName = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || "صديقك";
