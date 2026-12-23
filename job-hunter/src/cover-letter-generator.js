@@ -78,8 +78,8 @@ function generateCoverLetter(job, evaluation, profileOverride = null) {
   const focusParagraph = knowledge.categoryParagraphs?.[catKey]?.[lang]
     || knowledge.categoryParagraphs?.general_halal?.[lang]
     || (lang === "en"
-      ? "As a 5th-semester B.Sc. Computer Science student at Leibniz Universität Hannover, I work reliably, independently, and adapt quickly to new tasks."
-      : "Als Informatikstudent im 5. Fachsemester an der Leibniz Universität Hannover arbeite ich sehr zuverlässig, strukturiert und lerne mich schnell in neue Aufgaben ein.");
+      ? "I work reliably, independently, and adapt quickly to new tasks."
+      : "Ich arbeite sehr zuverlässig, strukturiert und lerne mich schnell in neue Aufgaben ein.");
 
   const projectSentence = catKey !== "general_halal" ? pickBestProject(job, knowledge, lang) : null;
 
