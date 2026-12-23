@@ -1,6 +1,6 @@
 {
-  "version": "1.0.2",
-  "lastUpdated": "2026-12-23T01:15:00Z",
+  "version": "1.0.3",
+  "lastUpdated": "2026-12-23T03:14:00Z",
   "updatedBy": "ai-audit-cycle",
   "projects": [
     {
@@ -73,6 +73,13 @@
       "difference": "Excluded placeholder company 'XING Arbeitgeber' from salutation and added online-shop, automatisierung to Lpeep keywords",
       "why": "Prevented awkward 'bei XING Arbeitgeber' greetings and ensured Lpeep (AI search + multi-vendor shop + Playwright automation) matches German automation and online-shop listings.",
       "ruleApplied": "cover-letter-generator.js ignores 'XING Arbeitgeber'; projects[lpeep].keywords += [online-shop, automatisierung]"
+    },
+    {
+      "date": "2026-12-23",
+      "jobTitle": "Werkstudent Digitalisierung & Künstliche Intelligenz im Einkauf (m/w/d) (StepStone)",
+      "difference": "Excluded placeholder company 'StepStone Arbeitgeber' from salutation",
+      "why": "Prevented awkward 'bei StepStone Arbeitgeber' greetings on StepStone listings where the real employer name is not exposed.",
+      "ruleApplied": "cover-letter-generator.js ignores 'StepStone Arbeitgeber'"
     }
   ]
 }
