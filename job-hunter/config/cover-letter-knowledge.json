@@ -1,12 +1,12 @@
 {
-  "version": "1.0.1",
-  "lastUpdated": "2026-12-22T21:25:00Z",
+  "version": "1.0.2",
+  "lastUpdated": "2026-12-23T01:15:00Z",
   "updatedBy": "ai-audit-cycle",
   "projects": [
     {
       "id": "lpeep",
       "name": "Lpeep (KI-gestützter Multi-Vendor-Marktplatz)",
-      "keywords": ["next.js", "nextjs", "react", "typescript", "nestjs", "node.js", "nodejs", "postgresql", "full-stack", "fullstack", "web", "ki", "ai", "playwright", "e-commerce", "marketplace", "shop", "api"],
+      "keywords": ["next.js", "nextjs", "react", "typescript", "nestjs", "node.js", "nodejs", "postgresql", "full-stack", "fullstack", "web", "ki", "ai", "playwright", "e-commerce", "marketplace", "shop", "online-shop", "automatisierung", "api"],
       "de": "In meinem eigenen Full-Stack-Projekt „Lpeep“ (Next.js, NestJS, TypeScript, PostgreSQL) entwickle ich eine skalierbare Multi-Vendor-Plattform mit KI-Suche (CLIP/Whisper), sauberer Architektur und automatisierten Playwright-Tests.",
       "en": "In my full-stack project Lpeep (Next.js, NestJS, TypeScript, PostgreSQL), I built a multi-vendor platform with AI search (CLIP/Whisper), clean backend architecture, and Playwright E2E tests."
     },
@@ -66,6 +66,13 @@
       "difference": "Added datenanalyse, reporting, and excel-export keywords to Khabiaa project matching",
       "why": "Khabiaa includes automated PDF receipts, Excel exports, and structured data management, making it the strongest real project match for reporting/data-analysis roles.",
       "ruleApplied": "projects[khabiaa].keywords += [datenanalyse, reporting, excel-export]"
+    },
+    {
+      "date": "2026-12-23",
+      "jobTitle": "Werkstudent (m/w/d) Online Marketing & Shop Management / Remote AI, Automatisierung (XING)",
+      "difference": "Excluded placeholder company 'XING Arbeitgeber' from salutation and added online-shop, automatisierung to Lpeep keywords",
+      "why": "Prevented awkward 'bei XING Arbeitgeber' greetings and ensured Lpeep (AI search + multi-vendor shop + Playwright automation) matches German automation and online-shop listings.",
+      "ruleApplied": "cover-letter-generator.js ignores 'XING Arbeitgeber'; projects[lpeep].keywords += [online-shop, automatisierung]"
     }
   ]
 }
