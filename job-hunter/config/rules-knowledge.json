@@ -1,6 +1,6 @@
 {
-  "version": "1.0.10",
-  "lastUpdated": "2026-12-23T09:14:50.521Z",
+  "version": "1.0.11",
+  "lastUpdated": "2026-12-23T13:14:30.245Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -356,7 +356,8 @@
       "hubspot",
       "salesforce",
       "marketplace manager",
-      "shop management"
+      "shop management",
+      "content-marketing"
     ],
     "remote_customer_chat_support": [
       "kundenservice",
