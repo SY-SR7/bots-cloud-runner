@@ -1,6 +1,6 @@
 {
-  "version": "1.0.18",
-  "lastUpdated": "2026-12-24T07:15:29.311Z",
+  "version": "1.0.19",
+  "lastUpdated": "2026-12-24T09:14:27.144Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -276,7 +276,8 @@
       "technical support",
       "edv",
       "pc-support",
-      "hardware"
+      "hardware",
+      "monitoringplattform"
     ],
     "design_media_content": [
       "grafikdesign",
