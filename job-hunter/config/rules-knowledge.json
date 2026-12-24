@@ -1,6 +1,6 @@
 {
-  "version": "1.0.19",
-  "lastUpdated": "2026-12-24T09:14:27.144Z",
+  "version": "1.0.20",
+  "lastUpdated": "2026-12-24T11:14:32.745Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -253,7 +253,8 @@
       "tester",
       "automatisierung",
       "n8n",
-      "webteam"
+      "webteam",
+      "incar apps"
     ],
     "it_support_admin": [
       "it-support",
