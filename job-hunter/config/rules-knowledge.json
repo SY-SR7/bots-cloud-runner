@@ -1,6 +1,6 @@
 {
-  "version": "1.0.17",
-  "lastUpdated": "2026-12-24T05:14:30.044Z",
+  "version": "1.0.18",
+  "lastUpdated": "2026-12-24T07:15:29.311Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -395,7 +395,8 @@
       "digital analytics",
       "mediendidaktik",
       "elektrotechnik und informatik",
-      "prozessautomatisierung"
+      "prozessautomatisierung",
+      "automatisierung"
     ]
   },
   "studentAndEntrySignals": {
