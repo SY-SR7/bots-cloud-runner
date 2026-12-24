@@ -15,7 +15,7 @@ const { fetchJobsForSources } = require("./src/sources.js");
 const { generateCoverLetter } = require("./src/cover-letter-generator.js");
 const { writeAiLetter, LETTERS } = require("./src/cloud-ai.js");
 const { addCoverLetterTip } = require("./src/safe-agent.js");
-const { save } = require("./restore-private.js");
+const { save, readFile } = require("./restore-private.js");
 const { TelegramJobClient, escapeHtml } = require("./src/telegram-client.js");
 
 const GITHUB_TOKEN = (process.env.GIST_TOKEN || process.env.GITHUB_TOKEN || "").trim();
@@ -55,8 +55,10 @@ async function loadCloudGistData() {
     });
     if (!res.ok) return { state: { bots: {} }, feedback: [] };
     const gist = await res.json();
-    const stateRaw = gist.files?.[GIST_STATE_FILE]?.content;
-    const feedbackRaw = gist.files?.[GIST_FEEDBACK_FILE]?.content;
+    const stateFile = gist.files?.[GIST_STATE_FILE];
+    const feedbackFile = gist.files?.[GIST_FEEDBACK_FILE];
+    const stateRaw = stateFile && (await readFile(stateFile));
+    const feedbackRaw = feedbackFile && (await readFile(feedbackFile));
     return {
       state: stateRaw ? JSON.parse(stateRaw) : { bots: {} },
       feedback: feedbackRaw ? JSON.parse(feedbackRaw) : []
@@ -106,7 +108,8 @@ async function enqueueCoverLetterRequest(entry) {
     let queue = [];
     if (res.ok) {
       const gist = await res.json();
-      const raw = gist.files?.[GIST_CL_QUEUE_FILE]?.content;
+      const file = gist.files?.[GIST_CL_QUEUE_FILE];
+      const raw = file && (await readFile(file));
       if (raw) {
         try { queue = JSON.parse(raw); } catch {}
       }

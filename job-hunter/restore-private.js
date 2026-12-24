@@ -27,19 +27,30 @@ async function store(method, body) {
   return res.json();
 }
 
+/**
+ * Full text of one stored file. Once the store grows past about 1 MB the API cuts
+ * later files short (`truncated`), and the whole text has to come from `raw_url`.
+ */
+async function readFile(file) {
+  if (!file.truncated) return file.content;
+  const res = await fetch(file.raw_url, { headers: { "User-Agent": "job-hunter" } });
+  if (!res.ok) throw new Error(`State store HTTP ${res.status}`);
+  return res.text();
+}
+
 async function restore() {
   for (let attempt = 1; ; attempt++) {
     try {
       const { files = {} } = await store("GET");
       for (const [name, target, required] of FILES) {
         const file = files[name];
-        if (!file || file.truncated) {
+        if (!file) {
           if (required) throw new Error(`${name} is missing`);
           continue;
         }
         const out = path.join(__dirname, target);
         fs.mkdirSync(path.dirname(out), { recursive: true });
-        fs.writeFileSync(out, file.content);
+        fs.writeFileSync(out, await readFile(file));
       }
       return;
     } catch (err) {
@@ -54,7 +65,7 @@ async function save(name, file) {
   await store("PATCH", { files: { [name]: { content: fs.readFileSync(file, "utf8") } } });
 }
 
-module.exports = { restore, save };
+module.exports = { restore, save, readFile };
 
 if (require.main === module) {
   restore().catch((err) => {
