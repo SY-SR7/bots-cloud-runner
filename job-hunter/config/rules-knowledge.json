@@ -1,6 +1,6 @@
 {
-  "version": "1.0.20",
-  "lastUpdated": "2026-12-24T11:14:32.745Z",
+  "version": "1.0.21",
+  "lastUpdated": "2026-12-24T21:14:31.051Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -98,7 +98,8 @@
         "whisky",
         "wodka",
         "sektkellerei",
-        "getränkemarkt"
+        "getränkemarkt",
+        "barkraft"
       ],
       "pork_non_halal_meat": [
         "schweinefleisch",
