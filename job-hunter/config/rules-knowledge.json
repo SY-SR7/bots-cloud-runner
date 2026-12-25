@@ -1,6 +1,6 @@
 {
-  "version": "1.0.23",
-  "lastUpdated": "2026-12-25T09:14:28.956Z",
+  "version": "1.0.24",
+  "lastUpdated": "2026-12-25T17:14:26.165Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -67,7 +67,8 @@
         "fintech",
         "neobank",
         "hypothek",
-        "finanzclique"
+        "finanzclique",
+        "private equity"
       ],
       "alcohol_nightlife": [
         "alkohol",
