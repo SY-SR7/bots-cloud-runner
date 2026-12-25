@@ -1,6 +1,6 @@
 {
-  "version": "1.0.21",
-  "lastUpdated": "2026-12-24T21:14:31.051Z",
+  "version": "1.0.22",
+  "lastUpdated": "2026-12-25T05:14:35.737Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -338,7 +338,8 @@
       "assistent",
       "dekanat",
       "webteam",
-      "mediendidaktik"
+      "mediendidaktik",
+      "monitoringplattform"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
