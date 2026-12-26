@@ -1,6 +1,6 @@
 {
-  "version": "1.0.24",
-  "lastUpdated": "2026-12-25T17:14:26.165Z",
+  "version": "1.0.29",
+  "lastUpdated": "2026-12-26T05:14:26.205Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -68,7 +68,12 @@
         "neobank",
         "hypothek",
         "finanzclique",
-        "private equity"
+        "private equity",
+        "hdi ag",
+        "talanx",
+        "ampega",
+        "vermögensverwalter",
+        "asset manager"
       ],
       "alcohol_nightlife": [
         "alkohol",
