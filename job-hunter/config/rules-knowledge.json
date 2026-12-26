@@ -1,6 +1,6 @@
 {
-  "version": "1.0.32",
-  "lastUpdated": "2026-12-26T17:14:26.645Z",
+  "version": "1.0.34",
+  "lastUpdated": "2026-12-26T21:14:25.066Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -348,7 +348,8 @@
       "monitoringplattform",
       "projektmanagement",
       "finanzbuchhaltung",
-      "operational excellence"
+      "operational excellence",
+      "digitales projektmanagement"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
@@ -410,7 +411,8 @@
       "mediendidaktik",
       "elektrotechnik und informatik",
       "prozessautomatisierung",
-      "automatisierung"
+      "automatisierung",
+      "ai pioneer"
     ]
   },
   "studentAndEntrySignals": {
