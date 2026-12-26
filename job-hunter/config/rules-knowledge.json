@@ -1,6 +1,6 @@
 {
-  "version": "1.0.29",
-  "lastUpdated": "2026-12-26T05:14:26.205Z",
+  "version": "1.0.32",
+  "lastUpdated": "2026-12-26T17:14:26.645Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -346,7 +346,9 @@
       "webteam",
       "mediendidaktik",
       "monitoringplattform",
-      "projektmanagement"
+      "projektmanagement",
+      "finanzbuchhaltung",
+      "operational excellence"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
@@ -373,7 +375,8 @@
       "marketplace manager",
       "shop management",
       "content-marketing",
-      "tiktok shop"
+      "tiktok shop",
+      "channel management"
     ],
     "remote_customer_chat_support": [
       "kundenservice",
