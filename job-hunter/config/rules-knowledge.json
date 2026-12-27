@@ -1,6 +1,6 @@
 {
-  "version": "1.0.34",
-  "lastUpdated": "2026-12-26T21:14:25.066Z",
+  "version": "1.0.35",
+  "lastUpdated": "2026-12-27T05:15:03.505Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -349,7 +349,8 @@
       "projektmanagement",
       "finanzbuchhaltung",
       "operational excellence",
-      "digitales projektmanagement"
+      "digitales projektmanagement",
+      "buchhaltung"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
