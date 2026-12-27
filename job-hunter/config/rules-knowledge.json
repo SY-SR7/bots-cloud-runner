@@ -1,6 +1,6 @@
 {
-  "version": "1.0.43",
-  "lastUpdated": "2026-12-27T17:01:05.271Z",
+  "version": "1.0.44",
+  "lastUpdated": "2026-12-27T20:03:11.413Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -420,7 +420,8 @@
       "elektrotechnik und informatik",
       "prozessautomatisierung",
       "automatisierung",
-      "ai pioneer"
+      "ai pioneer",
+      "lehr-lernforschung"
     ]
   },
   "studentAndEntrySignals": {
