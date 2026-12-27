@@ -68,7 +68,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 /**
  * Source 1: Bundesagentur für Arbeit (Official Jobsuche API v6)
  */
-async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "Teilzeit", "IT", "Büro"], city = "Hannover", radiusKm = 25, maxAgeDays = 14 } = {}) {
+async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "Teilzeit", "IT", "Büro"], city = "Hannover", radiusKm = 25, maxAgeDays = 1.5 } = {}) {
   const results = [];
   const seen = new Set();
 
@@ -78,9 +78,9 @@ async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "Teilz
         was: q,
         wo: city,
         umkreis: String(radiusKm),
-        size: "25",
+        size: "100",
         page: "1",
-        veroeffentlichtseit: String(Math.min(100, Math.max(1, maxAgeDays)))
+        veroeffentlichtseit: String(Math.min(100, Math.max(2, Math.ceil(maxAgeDays))))
       });
       const url = `https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?${params.toString()}`;
       const res = await fetchWithTimeout(url, {
@@ -159,7 +159,7 @@ async function fetchArbeitnow() {
     const json = await res.json();
     const list = Array.isArray(json.data) ? json.data : [];
 
-    for (const item of list.slice(0, 60)) {
+    for (const item of list.slice(0, 100)) {
       const postedAt = item.created_at ? new Date(item.created_at * 1000).toISOString() : new Date().toISOString();
       results.push({
         id: makeStableId("arbeitnow", item.slug || item.url),
@@ -275,6 +275,25 @@ async function fetchKleinanzeigenJobs() {
         const plzMatch = textAll.match(/\b(\d{5})\s+[A-Za-zÄÖÜäöüß-]+/);
         const location = plzMatch ? plzMatch[0] : "Hannover";
 
+        // Parse REAL Berlin posting date (Heute, HH:MM | Gestern, HH:MM | DD.MM.YYYY).
+        // Promoted Top-Anzeigen without any date get a stale timestamp so old bumped ads never re-fire!
+        const dateToken = (textAll.match(/(?:Heute|Gestern),\s*(\d{2}):(\d{2})|\b(\d{2})\.(\d{2})\.(\d{4})\b/i) || [])[0] || "";
+        let postedAt = "2000-01-01T00:00:00.000Z";
+        if (/^Heute/i.test(dateToken)) {
+          const hm = dateToken.match(/(\d{2}):(\d{2})/);
+          const d = new Date();
+          if (hm) d.setHours(parseInt(hm[1], 10), parseInt(hm[2], 10), 0, 0);
+          postedAt = d.toISOString();
+        } else if (/^Gestern/i.test(dateToken)) {
+          const hm = dateToken.match(/(\d{2}):(\d{2})/);
+          const d = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          if (hm) d.setHours(parseInt(hm[1], 10), parseInt(hm[2], 10), 0, 0);
+          postedAt = d.toISOString();
+        } else if (/^\d{2}\.\d{2}\.\d{4}$/.test(dateToken)) {
+          const [dd, mm, yyyy] = dateToken.split(".");
+          postedAt = `${yyyy}-${mm}-${dd}T12:00:00.000Z`;
+        }
+
         results.push({
           id: makeStableId("kleinanzeigen-jobs", adId),
           source: "kleinanzeigen-jobs",
@@ -284,7 +303,7 @@ async function fetchKleinanzeigenJobs() {
           location,
           remote: /remote|homeoffice|home office/i.test(`${title} ${description} ${textAll}`),
           url: `https://www.kleinanzeigen.de${relHref}`,
-          postedAt: new Date().toISOString(),
+          postedAt,
           description: description || textAll.slice(0, 450),
           tags: ["Kleinanzeigen", "Hannover"]
         });
@@ -301,10 +320,10 @@ async function fetchKleinanzeigenJobs() {
  */
 async function fetchStepstone({ urls } = {}) {
   const targetUrls = urls || [
-    "https://www.stepstone.de/jobs/werkstudent/in-hannover?sort=2&age=14",
-    "https://www.stepstone.de/jobs/minijob/in-hannover?sort=2&age=14",
-    "https://www.stepstone.de/jobs/teilzeit/in-hannover?sort=2&age=14",
-    "https://www.stepstone.de/jobs/werkstudent-homeoffice?sort=2&age=14"
+    "https://www.stepstone.de/jobs/werkstudent/in-hannover?sort=2&age=1",
+    "https://www.stepstone.de/jobs/minijob/in-hannover?sort=2&age=1",
+    "https://www.stepstone.de/jobs/teilzeit/in-hannover?sort=2&age=1",
+    "https://www.stepstone.de/jobs/werkstudent-homeoffice?sort=2&age=1"
   ];
   const results = [];
   const seen = new Set();
@@ -429,7 +448,7 @@ async function fetchXingJobs({ queries = ["Werkstudent", "Minijob", "Teilzeit", 
       const html = await res.text();
 
       const cards = html.split(/data-testid="job-search-result"/i).slice(1);
-      for (const card of cards.slice(0, 20)) {
+      for (const card of cards.slice(0, 30)) {
         const hrefMatch = card.match(/href="(\/jobs\/[^"]+)"/i);
         if (!hrefMatch) continue;
         const jobUrl = `https://www.xing.com${decodeEntities(hrefMatch[1])}`;
@@ -548,58 +567,62 @@ async function fetchJobmensa() {
 /**
  * Source 8: LinkedIn Public Guest Job Search (No login required, sorted newest first)
  */
-async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote"], location = "Hannover, Lower Saxony, Germany", maxAgeDays = 14 } = {}) {
+async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote"], location = "Hannover, Lower Saxony, Germany", maxAgeDays = 1.5 } = {}) {
   const results = [];
   const seen = new Set();
-  const tprSeconds = Math.max(86400, Math.min(1209600, (maxAgeDays || 14) * 86400));
+  const tprSeconds = Math.max(86400, Math.min(1209600, Math.ceil((maxAgeDays || 1.5) * 86400)));
 
   for (const q of queries) {
-    try {
-      const params = new URLSearchParams({
-        keywords: q,
-        location,
-        f_TPR: `r${tprSeconds}`,
-        sortBy: "DD",
-        start: "0"
-      });
-      const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
-      const res = await fetchWithTimeout(url, { headers: getHeaders() });
-      if (!res.ok) continue;
-      const html = await res.text();
-      const cards = html.split(/<li>/i).slice(1);
-
-      for (const card of cards.slice(0, 15)) {
-        const linkMatch = card.match(/href="(https:\/\/[^"]*linkedin\.com\/jobs\/view\/[^"?]+)/i);
-        const titleMatch = card.match(/<h3[^>]*class="[^"]*base-search-card__title[^"]*"[^>]*>([\s\S]*?)<\/h3>/i);
-        const companyMatch = card.match(/<h4[^>]*class="[^"]*base-search-card__subtitle[^"]*"[^>]*>([\s\S]*?)<\/h4>/i);
-        const locMatch = card.match(/<span[^>]*class="[^"]*job-search-card__location[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
-        const dateMatch = card.match(/datetime="([^"]+)"/i);
-
-        if (!linkMatch || !titleMatch) continue;
-        const jobUrl = linkMatch[1];
-        if (seen.has(jobUrl)) continue;
-        seen.add(jobUrl);
-
-        const title = cleanHtml(titleMatch[1]);
-        const company = cleanHtml(companyMatch ? companyMatch[1] : "LinkedIn Employer");
-        const loc = cleanHtml(locMatch ? locMatch[1] : location);
-
-        results.push({
-          id: makeStableId("linkedin-guest", jobUrl),
-          source: "linkedin-guest",
-          sourceLabel: "LinkedIn",
-          title,
-          company,
-          location: loc,
-          remote: /remote|homeoffice|deutschland/i.test(`${title} ${loc}`),
-          url: jobUrl,
-          postedAt: dateMatch ? dateMatch[1] : new Date().toISOString(),
-          description: `${title} bei ${company} (${loc})`,
-          tags: ["LinkedIn"]
+    // Fetch BOTH page 1 (start=0) AND page 2 (start=25) so zero newly-posted jobs ever get bumped off!
+    for (const startOffset of [0, 25]) {
+      try {
+        const params = new URLSearchParams({
+          keywords: q,
+          location,
+          f_TPR: `r${tprSeconds}`,
+          sortBy: "DD",
+          start: String(startOffset)
         });
+        const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
+        const res = await fetchWithTimeout(url, { headers: getHeaders() });
+        if (!res.ok) continue;
+        const html = await res.text();
+        const cards = html.split(/<li>/i).slice(1);
+        if (cards.length === 0) break;
+
+        for (const card of cards.slice(0, 25)) {
+          const linkMatch = card.match(/href="(https:\/\/[^"]*linkedin\.com\/jobs\/view\/[^"?]+)/i);
+          const titleMatch = card.match(/<h3[^>]*class="[^"]*base-search-card__title[^"]*"[^>]*>([\s\S]*?)<\/h3>/i);
+          const companyMatch = card.match(/<h4[^>]*class="[^"]*base-search-card__subtitle[^"]*"[^>]*>([\s\S]*?)<\/h4>/i);
+          const locMatch = card.match(/<span[^>]*class="[^"]*job-search-card__location[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
+          const dateMatch = card.match(/datetime="([^"]+)"/i);
+
+          if (!linkMatch || !titleMatch) continue;
+          const jobUrl = linkMatch[1];
+          if (seen.has(jobUrl)) continue;
+          seen.add(jobUrl);
+
+          const title = cleanHtml(titleMatch[1]);
+          const company = cleanHtml(companyMatch ? companyMatch[1] : "LinkedIn Employer");
+          const loc = cleanHtml(locMatch ? locMatch[1] : location);
+
+          results.push({
+            id: makeStableId("linkedin-guest", jobUrl),
+            source: "linkedin-guest",
+            sourceLabel: "LinkedIn",
+            title,
+            company,
+            location: loc,
+            remote: /remote|homeoffice|deutschland/i.test(`${title} ${loc}`),
+            url: jobUrl,
+            postedAt: dateMatch ? dateMatch[1] : new Date().toISOString(),
+            description: `${title} bei ${company} (${loc})`,
+            tags: ["LinkedIn"]
+          });
+        }
+      } catch (err) {
+        console.error(`[Source:linkedin-guest] Query "${q}" (start=${startOffset}) failed:`, err.message);
       }
-    } catch (err) {
-      console.error(`[Source:linkedin-guest] Query "${q}" failed:`, err.message);
     }
   }
   return results;
