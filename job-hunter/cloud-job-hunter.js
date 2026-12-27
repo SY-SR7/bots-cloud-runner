@@ -1,14 +1,13 @@
 /**
- * 24/7 Autonomous Cloud Job Hunter (GitHub Actions + Gist Persistence)
- * Runs perpetually in daisy-chained 25-minute shifts even when the owner's laptop is OFF.
+ * 24/7 Autonomous Cloud Job Hunter (GitHub Actions + Ironclad Gist Ledger)
  * - Reads bot tokens & config exclusively from encrypted GitHub Secret: JOB_BOT_CONFIG_JSON
- * - Persists isolated per-bot state, raw scan snapshot, and Telegram feedback in GitHub Gist
- * - Polls Telegram interactive buttons (Cover Letter, Save, Flag Haram, Flag Bad) throughout each shift
+ * - Stores permanent deduplication IDs & fingerprints in a tiny dedicated file: job-hunter-ledger.json
+ * - HARD FAIL-SAFE: Never wipes memory on transient Gist errors (retries 3x + follows raw_url if truncated;
+ *   if load still fails, aborts shift WITHOUT touching Gist!)
+ * - Real-time 60-second scanning across ALL 11 live job sources (matching MacBook bot speed!)
+ * - Polls Telegram interactive buttons (Cover Letter, Save, Flag Haram, Flag Bad) continuously
  * - Automatically triggers the next shift before exiting (zero manual intervention)
  */
-
-const fs = require("fs");
-const path = require("path");
 
 const { JobRulesEngine } = require("./src/rules-engine.js");
 const { fetchJobsForSources } = require("./src/sources.js");
@@ -21,10 +20,13 @@ const GITHUB_REPOSITORY = (process.env.GITHUB_REPOSITORY || "SY-SR7/bots-cloud-r
 const SHIFT_MINUTES = Math.max(5, parseInt(process.env.JOB_SHIFT_MINUTES || "24", 10) || 24);
 const WORKFLOW_FILE = process.env.JOB_WORKFLOW_FILE || "job-hunter.yml";
 
+const GIST_LEDGER_FILE = "job-hunter-ledger.json";
 const GIST_STATE_FILE = "job-hunter-state.json";
 const GIST_SNAPSHOT_FILE = "job-hunter-snapshot.json";
 const GIST_FEEDBACK_FILE = "job-hunter-feedback.json";
 const GIST_CL_QUEUE_FILE = "job-hunter-cl-requests.json";
+const MAX_LEDGER_SIZE = 4000;
+const MAX_CACHE_SIZE = 40;
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -38,36 +40,78 @@ function loadConfigFromEnv() {
   return JSON.parse(raw);
 }
 
-async function loadCloudGistData() {
-  if (!GITHUB_TOKEN || !GITHUB_GIST_ID) {
-    return { state: { bots: {} }, feedback: [] };
+async function readGistFileContent(fileObj, headers) {
+  if (!fileObj) return null;
+  if (fileObj.truncated && fileObj.raw_url) {
+    const r = await fetch(fileObj.raw_url, { headers });
+    if (!r.ok) throw new Error(`raw_url fetch failed HTTP ${r.status}`);
+    return await r.text();
   }
-  try {
-    const res = await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, {
-      headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
-        Accept: "application/vnd.github+json",
-        "User-Agent": "job-hunter-cloud"
-      }
-    });
-    if (!res.ok) return { state: { bots: {} }, feedback: [] };
-    const gist = await res.json();
-    const stateRaw = gist.files?.[GIST_STATE_FILE]?.content;
-    const feedbackRaw = gist.files?.[GIST_FEEDBACK_FILE]?.content;
-    return {
-      state: stateRaw ? JSON.parse(stateRaw) : { bots: {} },
-      feedback: feedbackRaw ? JSON.parse(feedbackRaw) : []
-    };
-  } catch (err) {
-    console.error("[Gist] Load failed:", err.message);
-    return { state: { bots: {} }, feedback: [] };
-  }
+  return fileObj.content || null;
 }
 
-async function saveCloudGistData({ state, snapshot, feedback }) {
+/**
+ * Ironclad Gist loader: retries 3x, handles truncated files via raw_url,
+ * and NEVER returns empty state on failure (throws instead so Gist is never wiped!).
+ */
+async function loadCloudGistData() {
+  if (!GITHUB_TOKEN || !GITHUB_GIST_ID) {
+    throw new Error("Missing GIST_TOKEN or GIST_ID — refusing to run without persistent ledger");
+  }
+
+  const headers = {
+    Authorization: `Bearer ${GITHUB_TOKEN}`,
+    Accept: "application/vnd.github+json",
+    "User-Agent": "job-hunter-cloud"
+  };
+
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, { headers });
+      if (!res.ok) throw new Error(`Gist GET HTTP ${res.status}`);
+      const gist = await res.json();
+      const files = gist.files || {};
+
+      const ledgerRaw = await readGistFileContent(files[GIST_LEDGER_FILE], headers);
+      const stateRaw = await readGistFileContent(files[GIST_STATE_FILE], headers);
+      const feedbackRaw = await readGistFileContent(files[GIST_FEEDBACK_FILE], headers);
+
+      const ledger = ledgerRaw ? JSON.parse(ledgerRaw) : { bots: {} };
+      const state = stateRaw ? JSON.parse(stateRaw) : { bots: {} };
+      const feedback = feedbackRaw ? JSON.parse(feedbackRaw) : [];
+
+      // Merge any historical sentJobIds / sentFingerprints from legacy state file into ledger (union, never shrink)
+      if (!ledger.bots) ledger.bots = {};
+      for (const [botId, stBot] of Object.entries(state.bots || {})) {
+        if (!ledger.bots[botId]) ledger.bots[botId] = { sentJobIds: [], sentFingerprints: [] };
+        const idSet = new Set([...(ledger.bots[botId].sentJobIds || []), ...(stBot.sentJobIds || [])]);
+        const fpSet = new Set([...(ledger.bots[botId].sentFingerprints || []), ...(stBot.sentFingerprints || [])]);
+        ledger.bots[botId].sentJobIds = [...idSet].slice(-MAX_LEDGER_SIZE);
+        ledger.bots[botId].sentFingerprints = [...fpSet].slice(-MAX_LEDGER_SIZE);
+      }
+
+      // Keep slim state without duplicating giant ID arrays
+      for (const stBot of Object.values(state.bots || {})) {
+        delete stBot.sentJobIds;
+        delete stBot.sentFingerprints;
+      }
+
+      return { ledger, state, feedback };
+    } catch (err) {
+      lastErr = err;
+      console.error(`[Gist] Load attempt ${attempt}/3 failed:`, err.message);
+      await sleep(2000 * attempt);
+    }
+  }
+  throw new Error(`Aborting shift to protect ledger integrity: ${lastErr?.message || "unknown error"}`);
+}
+
+async function saveCloudGistData({ ledger, state, snapshot, feedback }) {
   if (!GITHUB_TOKEN || !GITHUB_GIST_ID) return;
   const files = {};
-  if (state) files[GIST_STATE_FILE] = { content: JSON.stringify(state, null, 2) };
+  if (ledger) files[GIST_LEDGER_FILE] = { content: JSON.stringify(ledger) }; // Minified! ~110 KB max
+  if (state) files[GIST_STATE_FILE] = { content: JSON.stringify(state) };    // Minified & slim!
   if (snapshot) files[GIST_SNAPSHOT_FILE] = { content: JSON.stringify(snapshot, null, 2) };
   if (feedback) files[GIST_FEEDBACK_FILE] = { content: JSON.stringify(feedback.slice(-300), null, 2) };
 
@@ -93,17 +137,16 @@ async function saveCloudGistData({ state, snapshot, feedback }) {
 async function enqueueCoverLetterRequest(entry) {
   if (!GITHUB_TOKEN || !GITHUB_GIST_ID) return;
   try {
-    const res = await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, {
-      headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
-        Accept: "application/vnd.github+json",
-        "User-Agent": "job-hunter-cloud"
-      }
-    });
+    const headers = {
+      Authorization: `Bearer ${GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "job-hunter-cloud"
+    };
+    const res = await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, { headers });
     let queue = [];
     if (res.ok) {
       const gist = await res.json();
-      const raw = gist.files?.[GIST_CL_QUEUE_FILE]?.content;
+      const raw = await readGistFileContent(gist.files?.[GIST_CL_QUEUE_FILE], headers);
       if (raw) {
         try { queue = JSON.parse(raw); } catch {}
       }
@@ -112,12 +155,7 @@ async function enqueueCoverLetterRequest(entry) {
     queue.push(entry);
     await fetch(`https://api.github.com/gists/${GITHUB_GIST_ID}`, {
       method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "job-hunter-cloud"
-      },
+      headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
         files: {
           [GIST_CL_QUEUE_FILE]: { content: JSON.stringify(queue.slice(-40), null, 2) }
@@ -156,11 +194,12 @@ function getQueriesForBot(bot) {
         queries: ["Werkstudent Informatik", "IT Support", "Bürohilfe", "Datenerfassung", "E-Commerce", "Webentwickler", "Social Media"],
         city: bot.rules?.targetCity || "Hannover",
         radiusKm: bot.rules?.radiusKm || 35,
-        maxAgeDays: bot.rules?.maxAgeDays || 10
+        maxAgeDays: bot.rules?.maxAgeDays || 14
       },
       linkedin: {
         queries: ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote", "Web Developer Working Student"],
-        location: `${bot.rules?.targetCity || "Hannover"}, Lower Saxony, Germany`
+        location: `${bot.rules?.targetCity || "Hannover"}, Lower Saxony, Germany`,
+        maxAgeDays: bot.rules?.maxAgeDays || 14
       }
     };
   }
@@ -169,30 +208,37 @@ function getQueriesForBot(bot) {
       queries: ["Minijob", "Werkstudent", "Aushilfe", "Teilzeit", "Nachhilfe", "Büro", "Lager"],
       city: bot.rules?.targetCity || "Hannover",
       radiusKm: bot.rules?.radiusKm || 25,
-      maxAgeDays: bot.rules?.maxAgeDays || 7
+      maxAgeDays: bot.rules?.maxAgeDays || 14
     },
     linkedin: {
       queries: ["Minijob", "Werkstudent", "Aushilfe", "Teilzeit"],
-      location: `${bot.rules?.targetCity || "Hannover"}, Lower Saxony, Germany`
+      location: `${bot.rules?.targetCity || "Hannover"}, Lower Saxony, Germany`,
+      maxAgeDays: bot.rules?.maxAgeDays || 14
     }
   };
+}
+
+function ensureBotLedger(ledger, botId) {
+  if (!ledger.bots) ledger.bots = {};
+  if (!ledger.bots[botId]) ledger.bots[botId] = { sentJobIds: [], sentFingerprints: [] };
+  if (!Array.isArray(ledger.bots[botId].sentJobIds)) ledger.bots[botId].sentJobIds = [];
+  if (!Array.isArray(ledger.bots[botId].sentFingerprints)) ledger.bots[botId].sentFingerprints = [];
+  return ledger.bots[botId];
 }
 
 function ensureBotState(cloudState, botId) {
   if (!cloudState.bots) cloudState.bots = {};
   if (!cloudState.bots[botId]) {
     cloudState.bots[botId] = {
-      sentJobIds: [],
-      sentFingerprints: [],
       jobCache: {},
       savedJobs: [],
       lastScanAt: null,
       stats: { scans: 0, totalFetched: 0, totalAccepted: 0, totalSent: 0 }
     };
   }
-  if (!Array.isArray(cloudState.bots[botId].sentFingerprints)) {
-    cloudState.bots[botId].sentFingerprints = [];
-  }
+  if (!cloudState.bots[botId].jobCache) cloudState.bots[botId].jobCache = {};
+  if (!Array.isArray(cloudState.bots[botId].savedJobs)) cloudState.bots[botId].savedJobs = [];
+  if (!cloudState.bots[botId].stats) cloudState.bots[botId].stats = { scans: 0, totalFetched: 0, totalAccepted: 0, totalSent: 0 };
   return cloudState.bots[botId];
 }
 
@@ -201,14 +247,39 @@ function makeJobFingerprint(job) {
   return `${norm(job.title)}|${norm(job.company)}`;
 }
 
-async function runSingleBotScan(bot, client, botState) {
+function slimCacheEntry(job, evaluation) {
+  return {
+    job: {
+      id: job.id,
+      source: job.source,
+      sourceLabel: job.sourceLabel,
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      remote: Boolean(job.remote),
+      url: job.url,
+      postedAt: job.postedAt,
+      description: String(job.description || "").slice(0, 220),
+      tags: (job.tags || []).slice(0, 5)
+    },
+    evaluation: {
+      score: evaluation.score,
+      halal: { status: evaluation.halal?.status || "HALAL_CLEAN" },
+      computer: { categories: (evaluation.computer?.categories || []).slice(0, 3) },
+      location: { modeLabel: evaluation.location?.modeLabel || job.location },
+      matchedSkills: (evaluation.matchedSkills || []).slice(0, 5)
+    }
+  };
+}
+
+async function runSingleBotScan(bot, client, botLedger, botState) {
   const knowledge = JobRulesEngine.loadKnowledge(undefined, true);
   const queryOpts = getQueriesForBot(bot);
 
   console.log(`[CloudScan:${bot.id}] Fetching from ${(bot.sources || []).join(", ")}...`);
   const jobs = await fetchJobsForSources(bot.sources || [], queryOpts);
-  const sentSet = new Set(botState.sentJobIds || []);
-  const sentFpSet = new Set(botState.sentFingerprints || []);
+  const sentSet = new Set(botLedger.sentJobIds);
+  const sentFpSet = new Set(botLedger.sentFingerprints);
 
   const accepted = [];
   const rejected = [];
@@ -233,7 +304,6 @@ async function runSingleBotScan(bot, client, botState) {
   }
 
   accepted.sort((a, b) => {
-    // Prioritize brand-new jobs (< 24h) first so newly posted jobs are sent immediately!
     const ageA = a.evaluation.freshness?.ageDays ?? 99;
     const ageB = b.evaluation.freshness?.ageDays ?? 99;
     const freshA = ageA <= 1 ? 1 : 0;
@@ -242,40 +312,41 @@ async function runSingleBotScan(bot, client, botState) {
     if (b.evaluation.score !== a.evaluation.score) return b.evaluation.score - a.evaluation.score;
     return ageA - ageB;
   });
+
   const newAccepted = accepted.filter(item => !sentSet.has(item.job.id) && !sentFpSet.has(makeJobFingerprint(item.job)));
-  const maxAlerts = bot.maxAlertsPerScan || 6;
+  const maxAlerts = Math.min(4, bot.maxAlertsPerScan || 4); // Gentle anti-flood cap
   let sentCount = 0;
 
   for (const item of newAccepted.slice(0, maxAlerts)) {
     const shortId = item.job.id.slice(0, 32);
     const fp = makeJobFingerprint(item.job);
     if (sentFpSet.has(fp)) continue;
-    botState.jobCache[shortId] = { job: item.job, evaluation: item.evaluation };
 
     if (client.isConfigured()) {
       const res = await client.sendJobAlert(item.job, item.evaluation, bot);
       if (res && res.ok) {
         sentCount++;
-        botState.sentJobIds.push(item.job.id);
-        botState.sentFingerprints.push(fp);
+        botState.jobCache[shortId] = slimCacheEntry(item.job, item.evaluation);
+        botLedger.sentJobIds.push(item.job.id);
+        botLedger.sentFingerprints.push(fp);
         sentSet.add(item.job.id);
         sentFpSet.add(fp);
       } else {
         console.error(`[Telegram:${bot.id}] Send failed:`, res?.description || res?.error || "unknown");
       }
-      await sleep(1500);
+      await sleep(1800);
     }
   }
 
-  if (botState.sentJobIds.length > 4000) {
-    botState.sentJobIds = botState.sentJobIds.slice(-4000);
+  if (botLedger.sentJobIds.length > MAX_LEDGER_SIZE) {
+    botLedger.sentJobIds = botLedger.sentJobIds.slice(-MAX_LEDGER_SIZE);
   }
-  if (botState.sentFingerprints.length > 4000) {
-    botState.sentFingerprints = botState.sentFingerprints.slice(-4000);
+  if (botLedger.sentFingerprints.length > MAX_LEDGER_SIZE) {
+    botLedger.sentFingerprints = botLedger.sentFingerprints.slice(-MAX_LEDGER_SIZE);
   }
-  const cacheKeys = Object.keys(botState.jobCache || {});
-  if (cacheKeys.length > 60) {
-    for (const k of cacheKeys.slice(0, cacheKeys.length - 60)) {
+  const cacheKeys = Object.keys(botState.jobCache);
+  if (cacheKeys.length > MAX_CACHE_SIZE) {
+    for (const k of cacheKeys.slice(0, cacheKeys.length - MAX_CACHE_SIZE)) {
       delete botState.jobCache[k];
     }
   }
@@ -286,7 +357,7 @@ async function runSingleBotScan(bot, client, botState) {
   botState.stats.totalAccepted += accepted.length;
   botState.stats.totalSent += sentCount;
 
-  console.log(`[CloudScan:${bot.id}] Fetched=${jobs.length} | Accepted=${accepted.length} | New=${newAccepted.length} | Sent=${sentCount}`);
+  console.log(`[CloudScan:${bot.id}] Fetched=${jobs.length} | Accepted=${accepted.length} | New=${newAccepted.length} | Sent=${sentCount} | Ledger=${botLedger.sentJobIds.length}`);
 
   return {
     botId: bot.id,
@@ -314,7 +385,7 @@ async function runSingleBotScan(bot, client, botState) {
   };
 }
 
-async function pollBotTelegram(bot, client, botState, feedbackList) {
+async function pollBotTelegram(bot, client, botLedger, botState, feedbackList) {
   const updates = await client.getUpdates(1);
   if (!updates.length) return false;
   let dirty = false;
@@ -372,10 +443,10 @@ async function pollBotTelegram(bot, client, botState, feedbackList) {
     if (cmd === "/start" || cmd === "/status") {
       await client.sendMessage(
         `☁️ <b>${escapeHtml(bot.name)}</b>\n` +
-        `• الوضع: سحابي 24/7 (يعمل حتى واللابتوب مغلق) ✅\n` +
+        `• الوضع: سحابي 24/7 (فحص كل دقيقة + ذاكرة دائمة محمية) ✅\n` +
         `• آخر فحص: ${escapeHtml(botState.lastScanAt || "الآن")}\n` +
-        `• إجمالي الفحوصات: ${botState.stats.scans}\n` +
-        `• وظائف مرسلة: ${botState.stats.totalSent}\n` +
+        `• سجل منع التكرار: ${botLedger.sentJobIds.length} وظيفة\n` +
+        `• إجمالي المرسل: ${botState.stats.totalSent}\n` +
         `• محفوظة: ${botState.savedJobs.length}\n\n` +
         `الأوامر: /scan (فحص فوري) · /saved (المحفوظات) · /status`,
         { chatId }
@@ -389,7 +460,7 @@ async function pollBotTelegram(bot, client, botState, feedbackList) {
       }
     } else if (cmd === "/scan") {
       await client.sendMessage("🔍 جاري تشغيل فحص فوري سحابي الآن...", { chatId });
-      const summary = await runSingleBotScan(bot, client, botState);
+      const summary = await runSingleBotScan(bot, client, botLedger, botState);
       dirty = true;
       await client.sendMessage(`✅ انتهى الفحص: جلب ${summary.fetchedCount}، قُبلت ${summary.acceptedCount}، أُرسلت ${summary.sentCount} جديدة.`, { chatId });
     }
@@ -407,46 +478,48 @@ async function main() {
     return;
   }
 
-  const { state: cloudState, feedback } = await loadCloudGistData();
+  // HARD FAIL-SAFE: Throws & exits immediately if ledger cannot be loaded (never wipes Gist!)
+  const { ledger, state: cloudState, feedback } = await loadCloudGistData();
   const clients = new Map();
   for (const bot of enabledBots) {
     clients.set(bot.id, new TelegramJobClient(bot.telegramBotToken, bot.telegramChatId));
   }
 
   let lastGistSaveTime = 0;
-  const SNAPSHOT_SYNC_INTERVAL_MS = 5 * 60 * 1000; // Heartbeat snapshot push to Gist every 5m (immediate if new jobs sent!)
+  const SNAPSHOT_SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
   const runFullScanCycle = async (forceSave = false) => {
     const snapshot = { generatedAt: new Date().toISOString(), cloud: true, bots: [] };
     let anyNewSent = false;
     for (const bot of enabledBots) {
+      const botLedger = ensureBotLedger(ledger, bot.id);
       const botState = ensureBotState(cloudState, bot.id);
-      const summary = await runSingleBotScan(bot, clients.get(bot.id), botState);
+      const summary = await runSingleBotScan(bot, clients.get(bot.id), botLedger, botState);
       if (summary.sentCount > 0) anyNewSent = true;
       snapshot.bots.push(summary);
     }
     if (forceSave || anyNewSent || (Date.now() - lastGistSaveTime) >= SNAPSHOT_SYNC_INTERVAL_MS) {
-      await saveCloudGistData({ state: cloudState, snapshot, feedback });
+      await saveCloudGistData({ ledger, state: cloudState, snapshot, feedback });
       lastGistSaveTime = Date.now();
     }
     return snapshot;
   };
 
-  // Run initial scan immediately at shift start, then real-time re-scan every 60 seconds (like MacBook bot)!
   let lastSnapshot = await runFullScanCycle(true);
   let lastScanTime = Date.now();
-  const FAST_SCAN_INTERVAL_MS = 60 * 1000; // 1-minute real-time detection across ALL 11 job sites!
+  const FAST_SCAN_INTERVAL_MS = 60 * 1000;
 
-  console.log(`[Cloud] Shift active for ${SHIFT_MINUTES}m. Real-time 60s scanning + Telegram polling...`);
+  console.log(`[Cloud] Shift active for ${SHIFT_MINUTES}m. Real-time 60s scanning + ironclad ledger + Telegram polling...`);
   while (Date.now() - startTime < shiftMs) {
     let anyDirty = false;
     for (const bot of enabledBots) {
+      const botLedger = ensureBotLedger(ledger, bot.id);
       const botState = ensureBotState(cloudState, bot.id);
-      const dirty = await pollBotTelegram(bot, clients.get(bot.id), botState, feedback);
+      const dirty = await pollBotTelegram(bot, clients.get(bot.id), botLedger, botState, feedback);
       if (dirty) anyDirty = true;
     }
     if (anyDirty) {
-      await saveCloudGistData({ state: cloudState, feedback });
+      await saveCloudGistData({ ledger, state: cloudState, feedback });
       lastGistSaveTime = Date.now();
     }
     if (Date.now() - lastScanTime >= FAST_SCAN_INTERVAL_MS && (shiftMs - (Date.now() - startTime)) > 45000) {
@@ -456,13 +529,13 @@ async function main() {
     await sleep(4000);
   }
 
-  await saveCloudGistData({ state: cloudState, snapshot: lastSnapshot, feedback });
+  await saveCloudGistData({ ledger, state: cloudState, snapshot: lastSnapshot, feedback });
   await triggerNextShift();
   console.log("[Cloud] Shift completed cleanly.");
 }
 
 main().catch(async err => {
-  console.error("[Cloud Fatal]", err);
+  console.error("[Cloud Fatal]", err.message);
   await triggerNextShift();
   process.exit(1);
 });
