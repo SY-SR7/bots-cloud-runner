@@ -1,6 +1,6 @@
 {
-  "version": "1.0.35",
-  "lastUpdated": "2026-12-27T05:15:03.505Z",
+  "version": "1.0.37",
+  "lastUpdated": "2026-12-27T07:14:27.826Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -261,7 +261,8 @@
       "automatisierung",
       "n8n",
       "webteam",
-      "incar apps"
+      "incar apps",
+      "toolentwicklung"
     ],
     "it_support_admin": [
       "it-support",
@@ -314,7 +315,8 @@
       "texter",
       "copywriter",
       "gestaltung",
-      "mediendidaktik"
+      "mediendidaktik",
+      "channel management"
     ],
     "office_backoffice_admin": [
       "büro",
