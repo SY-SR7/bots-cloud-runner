@@ -134,8 +134,8 @@ async function fetchArbeitsagentur({ queries = ["Werkstudent", "Minijob", "Teilz
           remote: isRemote,
           url: jobUrl,
           postedAt,
-          description: [item.hauptberuf || item.beruf, locObj.region, ...contractTags, `Suche: ${q}`].filter(Boolean).join(" | "),
-          tags: [q, item.hauptberuf || item.beruf, ...contractTags].filter(Boolean)
+          description: [item.hauptberuf || item.beruf, locObj.region, ...contractTags].filter(Boolean).join(" | "),
+          tags: [item.hauptberuf || item.beruf, ...contractTags].filter(Boolean)
         });
       }
     } catch (err) {
@@ -442,8 +442,8 @@ async function fetchXingJobs({ queries = ["Werkstudent", "Minijob", "Teilzeit", 
           remote: isRemote,
           url: jobUrl,
           postedAt,
-          description: `${text.slice(0, 400)} | Suche: ${q}`,
-          tags: ["XING", q]
+          description: text.slice(0, 400),
+          tags: ["XING"]
         });
       }
     } catch (err) {
@@ -558,8 +558,8 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
           remote: /remote|homeoffice|deutschland/i.test(`${title} ${loc}`),
           url: jobUrl,
           postedAt: dateMatch ? dateMatch[1] : new Date().toISOString(),
-          description: `LinkedIn Suche: ${q} | ${title} bei ${company} (${loc})`,
-          tags: ["LinkedIn", q]
+          description: `${title} bei ${company} (${loc})`,
+          tags: ["LinkedIn"]
         });
       }
     } catch (err) {
