@@ -168,8 +168,8 @@ class JobRulesEngine {
       locOnlyNorm.includes("hannover")
     );
 
-    const hasRemoteSignal = Boolean(job.remote) || remoteKws.some(kw => keywordMatches(fullNorm, kw));
-    const hasOnlineInterviewSignal = /(online[\s-]*interview|video[\s-]*interview|videocall|bewerbungsgespräch\s*online|per\s*video|vorstellungsgespräch\s*online)/i.test(fullNorm);
+    const hasRemoteSignal = !job.remoteVerifiedFalse && (Boolean(job.remote) || remoteKws.some(kw => keywordMatches(fullNorm, kw)));
+    const hasOnlineInterviewSignal = !job.remoteVerifiedFalse && /(online[\s-]*interview|video[\s-]*interview|videocall|bewerbungsgespräch\s*online|per\s*video|vorstellungsgespräch\s*online)/i.test(fullNorm);
     const hasMandatoryOnsiteElsewhere = !isInHannover && /(präsenzpflicht|vor ort in (?!hannover)|anwesenheitspflicht|keine remote|kein homeoffice|100%\s*vor\s*ort)/i.test(fullNorm);
     const isRemote = hasRemoteSignal && !hasMandatoryOnsiteElsewhere;
 
