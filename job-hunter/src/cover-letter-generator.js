@@ -65,11 +65,22 @@ function pickCategoryKey(evaluation) {
   return "general_halal";
 }
 
+function simplifyJobTitleForBody(title) {
+  return String(title || "")
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s*\/?\.\.\.\s*$/g, "")
+    .replace(/\s*[-–|]\s*(?:ab sofort|remote|homeoffice|teilzeit|minijob|100\s*%|20\s*std|30\s*std).*$/i, "")
+    .replace(/\s*[-–|]\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function generateCoverLetter(job, evaluation, profileOverride = null) {
   const profile = profileOverride || loadProfile();
   const knowledge = loadCoverLetterKnowledge();
   const lang = detectLanguage(job);
   const catKey = pickCategoryKey(evaluation);
+  const shortTitle = simplifyJobTitleForBody(job.title);
 
   const company = job.company && job.company !== "Kleinanzeigen Inserent" && job.company !== "Unbekannter Arbeitgeber" && job.company !== "LUH / Schwarzes Brett Hannover" && job.company !== "XING Arbeitgeber" && job.company !== "StepStone Arbeitgeber"
     ? job.company
@@ -78,23 +89,23 @@ function generateCoverLetter(job, evaluation, profileOverride = null) {
   const focusParagraph = knowledge.categoryParagraphs?.[catKey]?.[lang]
     || knowledge.categoryParagraphs?.general_halal?.[lang]
     || (lang === "en"
-      ? "I work reliably, independently, and adapt quickly to new tasks."
-      : "Ich arbeite sehr zuverlässig, strukturiert und lerne mich schnell in neue Aufgaben ein.");
+      ? "I am a 5th-semester computer science student at Leibniz Universität Hannover. I work reliably, independently, and get used to new tasks quickly."
+      : "Ich studiere im 5. Semester Informatik an der Leibniz Universität Hannover. Ich arbeite zuverlässig und selbstständig und finde mich schnell in neue Aufgaben ein.");
 
   const projectSentence = catKey !== "general_halal" ? pickBestProject(job, knowledge, lang) : null;
 
   const closing = knowledge.closingParagraph?.[lang]
     || (lang === "en"
-      ? "I speak German at C1 level and can start at short notice. My CV and enrollment certificate are attached."
-      : "Ich spreche Deutsch auf C1-Niveau (telc Hochschule), bin flexibel und kann kurzfristig starten. Meinen Lebenslauf sowie meine aktuelle Studienbescheinigung füge ich bei.");
+      ? "My CV and current enrollment certificate are attached. I would be glad to hear from you."
+      : "Meinen Lebenslauf und meine aktuelle Studienbescheinigung finden Sie im Anhang. Über eine Rückmeldung oder ein kurzes Gespräch würde ich mich sehr freuen.");
 
   if (lang === "en") {
     return [
-      `Subject: Application for ${job.title} – ${profile.fullName}`,
+      `Subject: Application – ${shortTitle}`,
       "",
       `Dear Hiring Team${company ? ` at ${company}` : ""},`,
       "",
-      `I am writing to apply for the "${job.title}" position.`,
+      `I saw your open position and would like to apply.`,
       "",
       projectSentence ? `${focusParagraph} ${projectSentence}` : focusParagraph,
       "",
@@ -107,17 +118,15 @@ function generateCoverLetter(job, evaluation, profileOverride = null) {
   }
 
   return [
-    `Betreff: Bewerbung als ${job.title} – ${profile.fullName}`,
+    `Betreff: Bewerbung – ${shortTitle}`,
     "",
-    `Sehr geehrte Damen und Herren${company ? ` bei ${company}` : ""},`,
+    `Sehr geehrte Damen und Herren,`,
     "",
-    `mit großem Interesse habe ich Ihre Stellenausschreibung als „${job.title}“ gesehen und bewerbe mich hiermit um diese Position.`,
+    `ich habe Ihre Stellenanzeige gesehen und möchte mich gerne bewerben.`,
     "",
     projectSentence ? `${focusParagraph} ${projectSentence}` : focusParagraph,
     "",
     closing,
-    "",
-    `Über eine Rückmeldung oder ein kurzes Kennenlernen freue ich mich sehr.`,
     "",
     `Mit freundlichen Grüßen`,
     `${profile.fullName}`,
