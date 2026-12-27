@@ -402,10 +402,31 @@ async function fetchXingJobs({ queries = ["Werkstudent", "Minijob", "Teilzeit", 
 
         const ariaMatch = card.match(/aria-label="([^"]+)"/i);
         let title = ariaMatch ? decodeEntities(ariaMatch[1]).replace(/\.?\s*Klicke zum Öffnen.*$/i, "").trim() : "";
-        const text = cleanHtml(card.slice(0, 5000));
-        if (!title) title = text.slice(0, 90);
+
+        // Strip tags cleanly with separators so we can extract the real company name (not "XING Arbeitgeber")
+        const rawSegments = decodeEntities(
+          card.slice(0, 7000)
+            .replace(/<style[\s\S]*?<\/style>/gi, " ")
+            .replace(/<script[\s\S]*?<\/script>/gi, " ")
+            .replace(/<[^>]*>/g, "|")
+        )
+          .split("|")
+          .map(s => s.replace(/\s+/g, " ").trim())
+          .filter(s => s && !s.startsWith("aria-label=") && !s.includes("Klicke zum Öffnen") && !/^job merken$/i.test(s) && !/^für studenten$/i.test(s) && !/^\+\s*\d+\s*weitere$/i.test(s) && !/^neu$/i.test(s));
+
+        if (!title) title = rawSegments[0] || "";
         if (!title || title.length < 5) continue;
 
+        let company = "XING Arbeitgeber";
+        const titleIdx = rawSegments.findIndex(s => s.toLowerCase() === title.toLowerCase() || s.includes(title.slice(0, 20)));
+        if (titleIdx >= 0 && rawSegments[titleIdx + 1] && rawSegments[titleIdx + 1].length > 1 && rawSegments[titleIdx + 1].length < 80) {
+          const candidate = rawSegments[titleIdx + 1];
+          if (!/^(hannover|remote|deutschland|berlin|münchen|hamburg|vor \d+|heute|gestern)/i.test(candidate)) {
+            company = candidate;
+          }
+        }
+
+        const text = rawSegments.join(" · ");
         const timeMatch = card.match(/dateTime="([^"]+)"/i) || card.match(/datetime="([^"]+)"/i);
         const postedAt = timeMatch ? new Date(timeMatch[1]).toISOString() : new Date().toISOString();
         const isRemote = isRemoteQuery || /remote|homeoffice|home office|100%\s*remote/i.test(`${title} ${text}`);
@@ -416,7 +437,7 @@ async function fetchXingJobs({ queries = ["Werkstudent", "Minijob", "Teilzeit", 
           source: "xing-jobs",
           sourceLabel: "XING Jobs",
           title,
-          company: "XING Arbeitgeber",
+          company,
           location,
           remote: isRemote,
           url: jobUrl,
