@@ -742,10 +742,14 @@ async function fetchJobsForSources(sourceNames, options = {}) {
   const settled = await Promise.allSettled(tasks);
   const all = [];
   const seenKeys = new Set();
+  const sourceCounts = {};
 
-  for (const r of settled) {
-    if (r.status !== "fulfilled" || !Array.isArray(r.value)) continue;
-    for (const job of r.value) {
+  for (let i = 0; i < settled.length; i++) {
+    const srcName = uniqueSources[i];
+    const r = settled[i];
+    const list = r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [];
+    sourceCounts[srcName] = list.length;
+    for (const job of list) {
       const dedupKey = job.url || job.id;
       if (seenKeys.has(dedupKey)) continue;
       seenKeys.add(dedupKey);
@@ -753,6 +757,7 @@ async function fetchJobsForSources(sourceNames, options = {}) {
     }
   }
 
+  all.sourceCounts = sourceCounts;
   return all;
 }
 
