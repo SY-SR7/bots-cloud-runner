@@ -10,7 +10,7 @@
  */
 
 const { JobRulesEngine } = require("./src/rules-engine.js");
-const { fetchJobsForSources } = require("./src/sources.js");
+const { fetchJobsForSources, enrichStepstoneJob } = require("./src/sources.js");
 const { generateCoverLetter } = require("./src/cover-letter-generator.js");
 const { TelegramJobClient, escapeHtml } = require("./src/telegram-client.js");
 
@@ -317,19 +317,37 @@ async function runSingleBotScan(bot, client, botLedger, botState) {
   const maxAlerts = Math.min(4, bot.maxAlertsPerScan || 4); // Gentle anti-flood cap
   let sentCount = 0;
 
-  for (const item of newAccepted.slice(0, maxAlerts)) {
+  for (const item of newAccepted.slice(0, maxAlerts * 2)) {
+    if (sentCount >= maxAlerts) break;
     const shortId = item.job.id.slice(0, 32);
-    const fp = makeJobFingerprint(item.job);
+    let finalJob = item.job;
+    let finalEval = item.evaluation;
+
+    // StepStone detail-page verification (like ADR-004): extract real company, city, datePosted & genuine TELECOMMUTE
+    if (finalJob.source === "stepstone" && finalJob.needsDetailVerify) {
+      finalJob = await enrichStepstoneJob(finalJob);
+      finalEval = JobRulesEngine.evaluateJob(finalJob, bot, knowledge);
+      if (finalEval.decision !== "ACCEPT") {
+        console.log(`[Verify:stepstone] Rejected after detail check (${finalEval.rejectCode}): ${finalJob.title} @ ${finalJob.company} (${finalJob.location})`);
+        botLedger.sentJobIds.push(finalJob.id);
+        botLedger.sentFingerprints.push(makeJobFingerprint(finalJob));
+        sentSet.add(finalJob.id);
+        sentFpSet.add(makeJobFingerprint(finalJob));
+        continue;
+      }
+    }
+
+    const fp = makeJobFingerprint(finalJob);
     if (sentFpSet.has(fp)) continue;
 
     if (client.isConfigured()) {
-      const res = await client.sendJobAlert(item.job, item.evaluation, bot);
+      const res = await client.sendJobAlert(finalJob, finalEval, bot);
       if (res && res.ok) {
         sentCount++;
-        botState.jobCache[shortId] = slimCacheEntry(item.job, item.evaluation);
-        botLedger.sentJobIds.push(item.job.id);
+        botState.jobCache[shortId] = slimCacheEntry(finalJob, finalEval);
+        botLedger.sentJobIds.push(finalJob.id);
         botLedger.sentFingerprints.push(fp);
-        sentSet.add(item.job.id);
+        sentSet.add(finalJob.id);
         sentFpSet.add(fp);
       } else {
         console.error(`[Telegram:${bot.id}] Send failed:`, res?.description || res?.error || "unknown");
