@@ -13,9 +13,6 @@ const path = require("path");
 const { JobRulesEngine } = require("./src/rules-engine.js");
 const { fetchJobsForSources } = require("./src/sources.js");
 const { generateCoverLetter } = require("./src/cover-letter-generator.js");
-const { writeAiLetter, LETTERS } = require("./src/cloud-ai.js");
-const { addCoverLetterTip } = require("./src/safe-agent.js");
-const { save, readFile } = require("./restore-private.js");
 const { TelegramJobClient, escapeHtml } = require("./src/telegram-client.js");
 
 const GITHUB_TOKEN = (process.env.GIST_TOKEN || process.env.GITHUB_TOKEN || "").trim();
@@ -55,10 +52,8 @@ async function loadCloudGistData() {
     });
     if (!res.ok) return { state: { bots: {} }, feedback: [] };
     const gist = await res.json();
-    const stateFile = gist.files?.[GIST_STATE_FILE];
-    const feedbackFile = gist.files?.[GIST_FEEDBACK_FILE];
-    const stateRaw = stateFile && (await readFile(stateFile));
-    const feedbackRaw = feedbackFile && (await readFile(feedbackFile));
+    const stateRaw = gist.files?.[GIST_STATE_FILE]?.content;
+    const feedbackRaw = gist.files?.[GIST_FEEDBACK_FILE]?.content;
     return {
       state: stateRaw ? JSON.parse(stateRaw) : { bots: {} },
       feedback: feedbackRaw ? JSON.parse(feedbackRaw) : []
@@ -108,8 +103,7 @@ async function enqueueCoverLetterRequest(entry) {
     let queue = [];
     if (res.ok) {
       const gist = await res.json();
-      const file = gist.files?.[GIST_CL_QUEUE_FILE];
-      const raw = file && (await readFile(file));
+      const raw = gist.files?.[GIST_CL_QUEUE_FILE]?.content;
       if (raw) {
         try { queue = JSON.parse(raw); } catch {}
       }
@@ -132,21 +126,6 @@ async function enqueueCoverLetterRequest(entry) {
     });
   } catch (err) {
     console.error("[Gist:CLQueue] Enqueue failed:", err.message);
-  }
-}
-
-// Writes the AI letter right here; false means the laptop queue should handle it instead.
-async function sendCloudAiLetter(client, chatId, job, draft) {
-  if (!process.env.GEMINI_API_KEY) return false;
-  try {
-    const result = await writeAiLetter(job, draft);
-    const note = result.learnedNote ? `\n\n🧠 <b>تطوير البوت العادي:</b> ${escapeHtml(result.learnedNote)}` : "";
-    await client.sendMessage(`✨ <b>رسالة التقديم المخصّصة بالذكاء الاصطناعي:</b>\n\n<pre>${escapeHtml(result.coverLetter)}</pre>${note}`, { chatId });
-    if (addCoverLetterTip(LETTERS, result.learnedNote ? result.tip : null, result.edits)) await save("cover-letter-knowledge.json", LETTERS);
-    return true;
-  } catch (err) {
-    console.error("[AI] Cloud letter failed:", err.message);
-    return false;
   }
 }
 
@@ -284,7 +263,7 @@ async function runSingleBotScan(bot, client, botState) {
       } else {
         console.error(`[Telegram:${bot.id}] Send failed:`, res?.description || res?.error || "unknown");
       }
-      await sleep(2500);
+      await sleep(1500);
     }
   }
 
@@ -295,8 +274,8 @@ async function runSingleBotScan(bot, client, botState) {
     botState.sentFingerprints = botState.sentFingerprints.slice(-4000);
   }
   const cacheKeys = Object.keys(botState.jobCache || {});
-  if (cacheKeys.length > 120) {
-    for (const k of cacheKeys.slice(0, cacheKeys.length - 120)) {
+  if (cacheKeys.length > 60) {
+    for (const k of cacheKeys.slice(0, cacheKeys.length - 60)) {
       delete botState.jobCache[k];
     }
   }
@@ -351,10 +330,10 @@ async function pollBotTelegram(bot, client, botState, feedbackList) {
         const chatId = cq.message?.chat?.id || client.chatId;
         await client.answerCallbackQuery(cq.id, "تم إرسال المسودة السريعة وجاري صياغة نسخة الذكاء الاصطناعي ✨");
         await client.sendMessage(
-          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (${process.env.GEMINI_API_KEY ? "تصل خلال ثوانٍ" : "تصل خلال ثوانٍ طالما اللابتوب مفتوح"})...</i>`,
+          `🤖 <b>نسخة البوت السريعة:</b>\n\n<pre>${escapeHtml(letter)}</pre>\n\n⚡ <i>تم إرسال الطلب إلى الذكاء الاصطناعي لكتابة نسخة مخصّصة لك ومقارنتها لتطوير البوت (تصل خلال ثوانٍ طالما اللابتوب مفتوح)...</i>`,
           { chatId }
         );
-        if (!(await sendCloudAiLetter(client, String(chatId), cached.job, letter))) await enqueueCoverLetterRequest({
+        await enqueueCoverLetterRequest({
           requestId: `cl_${Date.now()}_${shortId.slice(0, 8)}`,
           botId: bot.id,
           chatId: String(chatId),
@@ -434,23 +413,31 @@ async function main() {
     clients.set(bot.id, new TelegramJobClient(bot.telegramBotToken, bot.telegramChatId));
   }
 
-  const runFullScanCycle = async () => {
+  let lastGistSaveTime = 0;
+  const SNAPSHOT_SYNC_INTERVAL_MS = 5 * 60 * 1000; // Heartbeat snapshot push to Gist every 5m (immediate if new jobs sent!)
+
+  const runFullScanCycle = async (forceSave = false) => {
     const snapshot = { generatedAt: new Date().toISOString(), cloud: true, bots: [] };
+    let anyNewSent = false;
     for (const bot of enabledBots) {
       const botState = ensureBotState(cloudState, bot.id);
       const summary = await runSingleBotScan(bot, clients.get(bot.id), botState);
+      if (summary.sentCount > 0) anyNewSent = true;
       snapshot.bots.push(summary);
     }
-    await saveCloudGistData({ state: cloudState, snapshot, feedback });
+    if (forceSave || anyNewSent || (Date.now() - lastGistSaveTime) >= SNAPSHOT_SYNC_INTERVAL_MS) {
+      await saveCloudGistData({ state: cloudState, snapshot, feedback });
+      lastGistSaveTime = Date.now();
+    }
     return snapshot;
   };
 
-  // Run initial scan immediately at shift start, then fast re-scan every 5 minutes!
-  let lastSnapshot = await runFullScanCycle();
+  // Run initial scan immediately at shift start, then real-time re-scan every 60 seconds (like MacBook bot)!
+  let lastSnapshot = await runFullScanCycle(true);
   let lastScanTime = Date.now();
-  const FAST_SCAN_INTERVAL_MS = 5 * 60 * 1000; // Catch brand-new postings within 1-5 minutes
+  const FAST_SCAN_INTERVAL_MS = 60 * 1000; // 1-minute real-time detection across ALL 11 job sites!
 
-  console.log(`[Cloud] Shift active for ${SHIFT_MINUTES}m. Fast-scanning every 5m + polling Telegram...`);
+  console.log(`[Cloud] Shift active for ${SHIFT_MINUTES}m. Real-time 60s scanning + Telegram polling...`);
   while (Date.now() - startTime < shiftMs) {
     let anyDirty = false;
     for (const bot of enabledBots) {
@@ -460,9 +447,10 @@ async function main() {
     }
     if (anyDirty) {
       await saveCloudGistData({ state: cloudState, feedback });
+      lastGistSaveTime = Date.now();
     }
-    if (Date.now() - lastScanTime >= FAST_SCAN_INTERVAL_MS && (shiftMs - (Date.now() - startTime)) > 90000) {
-      lastSnapshot = await runFullScanCycle();
+    if (Date.now() - lastScanTime >= FAST_SCAN_INTERVAL_MS && (shiftMs - (Date.now() - startTime)) > 45000) {
+      lastSnapshot = await runFullScanCycle(false);
       lastScanTime = Date.now();
     }
     await sleep(4000);
