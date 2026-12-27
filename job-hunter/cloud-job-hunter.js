@@ -194,12 +194,12 @@ function getQueriesForBot(bot) {
         queries: ["Werkstudent Informatik", "IT Support", "Bürohilfe", "Datenerfassung", "E-Commerce", "Webentwickler", "Social Media"],
         city: bot.rules?.targetCity || "Hannover",
         radiusKm: bot.rules?.radiusKm || 35,
-        maxAgeDays: bot.rules?.maxAgeDays || 14
+        maxAgeDays: bot.rules?.maxAgeDays || 1.5
       },
       linkedin: {
         queries: ["Werkstudent Informatik", "IT Support Werkstudent", "Backoffice Remote", "Web Developer Working Student"],
         location: `${bot.rules?.targetCity || "Hannover"}, Lower Saxony, Germany`,
-        maxAgeDays: bot.rules?.maxAgeDays || 14
+        maxAgeDays: bot.rules?.maxAgeDays || 1.5
       }
     };
   }
@@ -208,12 +208,12 @@ function getQueriesForBot(bot) {
       queries: ["Minijob", "Werkstudent", "Aushilfe", "Teilzeit", "Nachhilfe", "Büro", "Lager"],
       city: bot.rules?.targetCity || "Hannover",
       radiusKm: bot.rules?.radiusKm || 25,
-      maxAgeDays: bot.rules?.maxAgeDays || 14
+      maxAgeDays: bot.rules?.maxAgeDays || 1.5
     },
     linkedin: {
       queries: ["Minijob", "Werkstudent", "Aushilfe", "Teilzeit"],
       location: `${bot.rules?.targetCity || "Hannover"}, Lower Saxony, Germany`,
-      maxAgeDays: bot.rules?.maxAgeDays || 14
+      maxAgeDays: bot.rules?.maxAgeDays || 1.5
     }
   };
 }
