@@ -266,7 +266,8 @@ class JobRulesEngine {
     // 4. Hard exclusions (Ausbildung-only, LKW, Pflegefachkraft, Weiterbildung traps, job-seeker ads)
     const titleAndCompanyNorm = normalizeText(`${job.title} ${job.company}`);
     const descLeadNorm = normalizeText(String(job.description || "").slice(0, 220));
-    const isJobSeekerAd = /\bich suche\s+(?:eine|einen|ein|nebenbei|langfristig|ab sofort)?\s*(?:stelle|anstellung|tätigkeit|arbeit|beschäftigung|job|minijob|nebenjob|teilzeit|werkstudentenstelle)\b/i.test(descLeadNorm) ||
+    const isJobSeekerAd = /\bsucht\s+(?:einen?\s+|eine\s+)?(?:nebenjob|minijob|mini-job|job|arbeit|stelle|teilzeit|aushilfe|werkstudentenstelle|beschäftigung)\b/i.test(titleNorm) ||
+      /\bich suche\s+(?:eine|einen|ein|nebenbei|langfristig|ab sofort)?\s*(?:stelle|anstellung|tätigkeit|arbeit|beschäftigung|job|minijob|nebenjob|teilzeit|werkstudentenstelle)\b/i.test(descLeadNorm) ||
       /\b(?:ich bin auf der suche nach|auf der suche nach einem? (?:minijob|nebenjob|job|stelle))\b/i.test(descLeadNorm) ||
       /\b(?:gesucht|suche)\b/i.test(titleNorm) && /\bich suche\b/i.test(descLeadNorm);
     if (isJobSeekerAd) {
