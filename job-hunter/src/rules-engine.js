@@ -155,10 +155,10 @@ class JobRulesEngine {
     const remoteKws = knowledge.remoteKeywords || [];
     const hannoverKws = knowledge.hannoverLocationKeywords || [];
 
-    const titleNorm = normalizeText(job.title);
+    const titleAndCmpNorm = normalizeText(`${job.title} ${job.company}`);
     const otherRegionCities = ["braunschweig", "göttingen", "goettingen", "wolfsburg", "celle", "peine", "hameln", "goslar", "salzgitter"];
-    const titleMentionsOtherCity = otherRegionCities.some(c => keywordMatches(titleNorm, c));
-    const titleMentionsHannover = hannoverKws.some(kw => keywordMatches(titleNorm, kw)) || titleNorm.includes("hannover");
+    const titleMentionsOtherCity = otherRegionCities.some(c => keywordMatches(titleAndCmpNorm, c));
+    const titleMentionsHannover = hannoverKws.some(kw => keywordMatches(titleAndCmpNorm, kw)) || titleAndCmpNorm.includes("hannover");
     const isBroadMetroRegion = locOnlyNorm.includes("metropolregion") && !titleMentionsHannover;
 
     const hannoverPlz = /\b30[0-9]{3}\b/.test(locOnlyNorm) || /\b31(?:2[0-9]{2}|3[0-9]{2}|5[0-9]{2}|6[0-9]{2}|8[0-9]{2})\b/.test(locOnlyNorm);
@@ -272,6 +272,11 @@ class JobRulesEngine {
     if (isJobSeekerAd) {
       diagnostics.rejectCode = "HARD_EXCLUDED_ROLE";
       diagnostics.rejectReason = "Job-seeker advertisement (Stellengesuch), not a vacancy";
+      return diagnostics;
+    }
+    if (/\bausbildung\b/i.test(titleNorm) && !/(werkstudent|minijob|hiwi|studentische)/i.test(titleNorm)) {
+      diagnostics.rejectCode = "HARD_EXCLUDED_ROLE";
+      diagnostics.rejectReason = "Ausbildung role excluded from student/part-time search";
       return diagnostics;
     }
     for (const ex of knowledge.generalHardExclusions || []) {
