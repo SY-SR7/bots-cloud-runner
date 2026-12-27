@@ -196,6 +196,10 @@ function makeStableId(raw) {
   return `studip_sb_${crypto.createHash("sha1").update(String(raw)).digest("hex").slice(0, 14)}`;
 }
 
+let cachedSessionJar = null;
+let cachedSessionAt = 0;
+const SESSION_TTL_MS = 20 * 60 * 1000; // Reuse SSO cookies for 20m so 60s scanning only logs in ~once/shift
+
 /**
  * Fetch live jobs from LUH Stud.IP Schwarzes Brett category.
  */
@@ -208,8 +212,20 @@ async function fetchStudipSchwarzesBrett({ boardUrl = DEFAULT_BOARD_URL } = {}) 
 
   const results = [];
   try {
-    const jar = await loginStudip(username, password);
-    const page = await fetchFollow(boardUrl, jar);
+    let jar = cachedSessionJar;
+    if (!jar || (Date.now() - cachedSessionAt) > SESSION_TTL_MS) {
+      jar = await loginStudip(username, password);
+      cachedSessionJar = jar;
+      cachedSessionAt = Date.now();
+    }
+    let page = await fetchFollow(boardUrl, jar);
+    // If cached session expired early (redirected to login), refresh once
+    if (page.url.includes("login") || page.url.includes("sso.idm.uni-hannover.de")) {
+      jar = await loginStudip(username, password);
+      cachedSessionJar = jar;
+      cachedSessionAt = Date.now();
+      page = await fetchFollow(boardUrl, jar);
+    }
     const html = page.text || "";
 
     // Parse Schwarzes Brett article rows (<tr ...> with link to article/view/<id>)
