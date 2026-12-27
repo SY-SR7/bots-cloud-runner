@@ -1,6 +1,6 @@
 {
-  "version": "1.0.40",
-  "lastUpdated": "2026-12-27T12:31:02.784Z",
+  "version": "1.0.42",
+  "lastUpdated": "2026-12-27T15:02:22.320Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -354,7 +354,8 @@
       "operational excellence",
       "digitales projektmanagement",
       "buchhaltung",
-      "prozessdigitalisierung"
+      "prozessdigitalisierung",
+      "kreditorenbuchhaltung"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
@@ -453,7 +454,8 @@
       "part-time",
       "contractor",
       "freelance",
-      "studentische hilfskräfte"
+      "studentische hilfskräfte",
+      "studentische aushilfen"
     ],
     "seniorExclude": [
       "senior ",
