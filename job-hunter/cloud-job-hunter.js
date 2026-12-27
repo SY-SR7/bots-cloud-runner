@@ -381,6 +381,7 @@ async function runSingleBotScan(bot, client, botLedger, botState) {
     botId: bot.id,
     mode: bot.mode,
     fetchedCount: jobs.length,
+    sourceCounts: jobs.sourceCounts || {},
     acceptedCount: accepted.length,
     rejectedCount: rejected.length,
     sentCount,
