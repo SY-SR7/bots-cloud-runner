@@ -1,6 +1,6 @@
 {
-  "version": "1.0.38",
-  "lastUpdated": "2026-12-27T11:01:15.061Z",
+  "version": "1.0.40",
+  "lastUpdated": "2026-12-27T12:31:02.784Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -286,7 +286,8 @@
       "edv",
       "pc-support",
       "hardware",
-      "monitoringplattform"
+      "monitoringplattform",
+      "modern workplace"
     ],
     "design_media_content": [
       "grafikdesign",
@@ -352,7 +353,8 @@
       "finanzbuchhaltung",
       "operational excellence",
       "digitales projektmanagement",
-      "buchhaltung"
+      "buchhaltung",
+      "prozessdigitalisierung"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
