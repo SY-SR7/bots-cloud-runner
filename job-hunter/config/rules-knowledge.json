@@ -1,6 +1,6 @@
 {
-  "version": "1.0.44",
-  "lastUpdated": "2026-12-27T20:03:11.413Z",
+  "version": "1.0.46",
+  "lastUpdated": "2026-12-27T22:03:22.227Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -457,7 +457,9 @@
       "contractor",
       "freelance",
       "studentische hilfskräfte",
-      "studentische aushilfen"
+      "studentische aushilfen",
+      "geringfügig beschäftigte",
+      "80 std."
     ],
     "seniorExclude": [
       "senior ",
