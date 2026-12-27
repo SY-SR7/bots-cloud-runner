@@ -301,10 +301,10 @@ async function fetchKleinanzeigenJobs() {
  */
 async function fetchStepstone({ urls } = {}) {
   const targetUrls = urls || [
-    "https://www.stepstone.de/jobs/werkstudent/in-hannover",
-    "https://www.stepstone.de/jobs/minijob/in-hannover",
-    "https://www.stepstone.de/jobs/teilzeit/in-hannover",
-    "https://www.stepstone.de/jobs/werkstudent-homeoffice"
+    "https://www.stepstone.de/jobs/werkstudent/in-hannover?sort=2&age=14",
+    "https://www.stepstone.de/jobs/minijob/in-hannover?sort=2&age=14",
+    "https://www.stepstone.de/jobs/teilzeit/in-hannover?sort=2&age=14",
+    "https://www.stepstone.de/jobs/werkstudent-homeoffice?sort=2&age=14"
   ];
   const results = [];
   const seen = new Set();
@@ -349,7 +349,8 @@ async function fetchStepstone({ urls } = {}) {
 
         const timeMatch = inner.match(/datetime="([^"]+)"/i);
         const postedAt = timeMatch ? new Date(timeMatch[1]).toISOString() : new Date().toISOString();
-        const isRemote = pageUrl.includes("homeoffice") || /remote|homeoffice|home office/i.test(`${title} ${location} ${stripped}`);
+        const isRemote = /100\s*%\s*remote|full[\s-]*remote|komplett\s*remote|komplett\s*im\s*homeoffice|ausschließlich\s*remote|ortsunabhängig/i.test(`${title} ${location} ${stripped}`);
+        const needsDetailVerify = pageUrl.includes("homeoffice") || company === "StepStone Arbeitgeber";
 
         results.push({
           id: makeStableId("stepstone", jobId),
@@ -359,10 +360,11 @@ async function fetchStepstone({ urls } = {}) {
           company,
           location,
           remote: isRemote,
+          needsDetailVerify,
           url: jobUrl,
           postedAt,
           description: stripped.slice(0, 600),
-          tags: ["StepStone", isRemote ? "Remote" : "Hannover"]
+          tags: ["StepStone", ...(isRemote ? ["Remote"] : []), ...(!pageUrl.includes("homeoffice") ? ["Hannover"] : [])]
         });
       }
     } catch (err) {
@@ -370,6 +372,40 @@ async function fetchStepstone({ urls } = {}) {
     }
   }
   return results;
+}
+
+/**
+ * Verify & enrich a StepStone candidate from its real detail-page JSON-LD.
+ * Extracts real company name, city, datePosted, and genuine 100% remote/TELECOMMUTE status
+ * (so hybrid Berlin/Sindelfingen/Düsseldorf jobs are NOT falsely labeled "Remote"!).
+ */
+async function enrichStepstoneJob(job) {
+  if (!job || job.source !== "stepstone" || !job.url) return job;
+  try {
+    const res = await fetchWithTimeout(job.url, { headers: getHeaders() }, 10000);
+    if (!res.ok) return job;
+    const html = await res.text();
+
+    const datePosted = (html.match(/"datePosted"\s*:\s*"([^"]+)"/i) || [])[1];
+    const cmp = (html.match(/"hiringOrganization"\s*:\s*\{[^}]*"name"\s*:\s*"([^"]+)"/i) || [])[1];
+    const city = (html.match(/"addressLocality"\s*:\s*"([^"]+)"/i) || [])[1];
+    const isTelecommute = /"jobLocationType"\s*:\s*"TELECOMMUTE"/i.test(html);
+    const fullRemoteText = /(?:100\s*%\s*remote|100\s*%\s*home[\s-]*office|full[\s-]*remote|komplett\s*remote|komplett\s*im\s*home[\s-]*office|ausschließlich\s*remote|ortsunabhängiges?\s*arbeiten|deutschlandweit\s*(?:remote|im\s*home[\s-]*office))/i.test(cleanHtml(html));
+
+    return {
+      ...job,
+      company: cmp ? decodeEntities(cmp) : job.company,
+      location: city ? decodeEntities(city) : job.location,
+      postedAt: datePosted ? new Date(datePosted).toISOString() : job.postedAt,
+      remote: isTelecommute || fullRemoteText,
+      remoteVerifiedFalse: !(isTelecommute || fullRemoteText),
+      tags: (job.tags || []).filter(t => t !== "Remote").concat(isTelecommute || fullRemoteText ? ["100% Remote"] : []),
+      needsDetailVerify: false
+    };
+  } catch (err) {
+    console.error("[Enrich:stepstone] Failed:", err.message);
+    return job;
+  }
 }
 
 /**
@@ -727,6 +763,7 @@ module.exports = {
   fetchLuhUni,
   fetchKleinanzeigenJobs,
   fetchStepstone,
+  enrichStepstoneJob,
   fetchXingJobs,
   fetchJobmensa,
   fetchLinkedInGuest,
