@@ -1,6 +1,6 @@
 {
-  "version": "1.0.42",
-  "lastUpdated": "2026-12-27T15:02:22.320Z",
+  "version": "1.0.43",
+  "lastUpdated": "2026-12-27T17:01:05.271Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -355,7 +355,8 @@
       "digitales projektmanagement",
       "buchhaltung",
       "prozessdigitalisierung",
-      "kreditorenbuchhaltung"
+      "kreditorenbuchhaltung",
+      "digital health"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
