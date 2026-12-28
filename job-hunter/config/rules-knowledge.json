@@ -1,6 +1,6 @@
 {
-  "version": "1.0.51",
-  "lastUpdated": "2026-12-28T07:01:39.140Z",
+  "version": "1.0.52",
+  "lastUpdated": "2026-12-28T08:31:25.564Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -357,7 +357,8 @@
       "buchhaltung",
       "prozessdigitalisierung",
       "kreditorenbuchhaltung",
-      "digital health"
+      "digital health",
+      "sachbearbeiterin"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
