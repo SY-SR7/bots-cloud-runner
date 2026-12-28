@@ -1,6 +1,6 @@
 {
-  "version": "1.0.58",
-  "lastUpdated": "2026-12-28T18:32:00.943Z",
+  "version": "1.0.59",
+  "lastUpdated": "2026-12-28T21:31:22.621Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -318,7 +318,8 @@
       "copywriter",
       "gestaltung",
       "mediendidaktik",
-      "channel management"
+      "channel management",
+      "illustration"
     ],
     "office_backoffice_admin": [
       "büro",
