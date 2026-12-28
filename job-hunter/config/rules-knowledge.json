@@ -1,6 +1,6 @@
 {
-  "version": "1.0.56",
-  "lastUpdated": "2026-12-28T13:01:52.657Z",
+  "version": "1.0.57",
+  "lastUpdated": "2026-12-28T16:31:14.717Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -468,7 +468,8 @@
       "80 std.",
       "tutor",
       "bis zu 80 std. im monat",
-      "studentische aushilfe"
+      "studentische aushilfe",
+      "80 std. im monat"
     ],
     "seniorExclude": [
       "senior ",
