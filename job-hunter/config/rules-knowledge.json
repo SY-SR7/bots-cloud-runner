@@ -1,6 +1,6 @@
 {
-  "version": "1.0.50",
-  "lastUpdated": "2026-12-28T06:01:12.319Z",
+  "version": "1.0.51",
+  "lastUpdated": "2026-12-28T07:01:39.140Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -287,7 +287,8 @@
       "pc-support",
       "hardware",
       "monitoringplattform",
-      "modern workplace"
+      "modern workplace",
+      "modern workplace support"
     ],
     "design_media_content": [
       "grafikdesign",
