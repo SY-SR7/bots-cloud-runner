@@ -1,6 +1,6 @@
 {
-  "version": "1.0.57",
-  "lastUpdated": "2026-12-28T16:31:14.717Z",
+  "version": "1.0.58",
+  "lastUpdated": "2026-12-28T18:32:00.943Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -360,7 +360,8 @@
       "digital health",
       "sachbearbeiterin",
       "toolentwicklung",
-      "marktkommunikation"
+      "marktkommunikation",
+      "immatrikulationsamt"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
