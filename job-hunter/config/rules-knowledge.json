@@ -1,6 +1,6 @@
 {
-  "version": "1.0.46",
-  "lastUpdated": "2026-12-27T22:03:22.227Z",
+  "version": "1.0.47",
+  "lastUpdated": "2026-12-28T01:10:05.911Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -459,7 +459,8 @@
       "studentische hilfskräfte",
       "studentische aushilfen",
       "geringfügig beschäftigte",
-      "80 std."
+      "80 std.",
+      "tutor"
     ],
     "seniorExclude": [
       "senior ",
