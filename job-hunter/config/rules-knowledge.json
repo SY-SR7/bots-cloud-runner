@@ -1,6 +1,6 @@
 {
-  "version": "1.0.53",
-  "lastUpdated": "2026-12-28T09:32:06.916Z",
+  "version": "1.0.55",
+  "lastUpdated": "2026-12-28T12:33:18.250Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -358,7 +358,8 @@
       "prozessdigitalisierung",
       "kreditorenbuchhaltung",
       "digital health",
-      "sachbearbeiterin"
+      "sachbearbeiterin",
+      "toolentwicklung"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
@@ -605,6 +606,7 @@
     "deutsch",
     "ui/ux",
     "grafikdesign",
-    "social media"
+    "social media",
+    "elektrotechnik und informatik"
   ]
 }
