@@ -1,6 +1,6 @@
 {
-  "version": "1.0.49",
-  "lastUpdated": "2026-12-28T03:32:05.963Z",
+  "version": "1.0.50",
+  "lastUpdated": "2026-12-28T06:01:12.319Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -386,7 +386,8 @@
       "tiktok shop",
       "channel management",
       "digital projects",
-      "brand"
+      "brand",
+      "marktkommunikation"
     ],
     "remote_customer_chat_support": [
       "kundenservice",
