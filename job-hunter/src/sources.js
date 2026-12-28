@@ -1,16 +1,18 @@
 /**
  * Real Job Sources Fetcher for bots/job-hunter (100% Pure Node.js — Zero Browser / Paid API Needed)
- * Supports 10 live sources:
+ * Supports 12 live sources:
  * 1.  luh-studip          — Leibniz Universität Hannover Stud.IP Schwarzes Brett (Shibboleth SSO)
- * 2.  luh-uni             — Leibniz Universität Hannover public Jobbörse (uni-hannover.de)
- * 3.  arbeitsagentur      — Bundesagentur für Arbeit official Jobsuche API (v6)
- * 4.  kleinanzeigen-jobs  — Kleinanzeigen Jobs Hannover (Astro SSR JSON-LD parser)
- * 5.  stepstone           — StepStone.de (Werkstudent / Minijob / Teilzeit Hannover + Remote)
- * 6.  xing-jobs           — XING Jobs (Hannover + Remote)
- * 7.  jobmensa            — Jobmensa student job board (filtered to Hannover / Remote)
- * 8.  linkedin-guest      — LinkedIn Public Guest Job Search (sorted newest first)
- * 9.  arbeitnow           — Arbeitnow Public Job Board API (Germany Tech / Office / Remote)
- * 10. remotive            — Remotive Public Remote Jobs API (filtered to Europe/Worldwide/Germany)
+ * 2.  jobicco             — LUH jobicco student job board (jobicco.uni-hannover.de)
+ * 3.  luh-uni             — Leibniz Universität Hannover public Jobbörse (uni-hannover.de)
+ * 4.  arbeitsagentur      — Bundesagentur für Arbeit official Jobsuche API (v6)
+ * 5.  kleinanzeigen-jobs  — Kleinanzeigen Jobs Hannover (Astro SSR JSON-LD parser)
+ * 6.  stepstone           — StepStone.de (Werkstudent / Minijob / Teilzeit Hannover + Remote)
+ * 7.  xing-jobs           — XING Jobs (Hannover + Remote)
+ * 8.  jobmensa            — Jobmensa student job board (filtered to Hannover / Remote)
+ * 9.  linkedin-guest      — LinkedIn Public Guest Job Search (sorted newest first)
+ * 10. arbeitnow           — Arbeitnow Public Job Board API (Germany Tech / Office / Remote)
+ * 11. remotive            — Remotive Public Remote Jobs API (filtered to Europe/Worldwide/Germany)
+ * 12. stellenanzeigen-de  — Stellenanzeigen.de (Hannover + Werkstudent/Minijob + detail JSON-LD datePosted)
  */
 
 const crypto = require("crypto");
@@ -730,6 +732,94 @@ async function fetchJobicco() {
 }
 
 /**
+ * Source 12: Stellenanzeigen.de (Clean SSR HTML + detail-page JSON-LD datePosted)
+ */
+async function fetchStellenanzeigen() {
+  const urls = [
+    "https://www.stellenanzeigen.de/stellenangebote/hannover/",
+    "https://www.stellenanzeigen.de/suche/?fulltext=Werkstudent",
+    "https://www.stellenanzeigen.de/suche/?fulltext=Minijob"
+  ];
+  const candidates = [];
+  const seenUrls = new Set();
+
+  for (const url of urls) {
+    try {
+      const res = await fetchWithTimeout(url, { headers: getHeaders({ Accept: "text/html" }) }, 12000);
+      if (!res.ok) continue;
+      const html = await res.text();
+      const blocks = html.split(/class="jat-position-title-link"/).slice(1);
+      for (const blk of blocks) {
+        const hrefM = blk.match(/href="(\/job\/[^"]+)"/);
+        const titleM = blk.match(/^[^>]*>([^<]{3,160})<\/a>/);
+        if (!hrefM || !titleM) continue;
+        const jobUrl = `https://www.stellenanzeigen.de${hrefM[1]}`;
+        if (seenUrls.has(jobUrl)) continue;
+        seenUrls.add(jobUrl);
+
+        const title = cleanHtml(titleM[1]);
+        const compM = blk.match(/data-testid="company-name-text"[^>]*>([^<]{2,120})</);
+        const locM = blk.match(/class="jat-locations-text"[^>]*>([^<]{2,120})</);
+        const empMatches = [...blk.slice(0, 2200).matchAll(/class="jat-employment-type-item"[\s\S]{0,180}?<span>([^<]{2,40})<\/span>/g)]
+          .map(m => cleanHtml(m[1]));
+
+        const company = compM ? cleanHtml(compM[1]) : "Unbekannter Arbeitgeber";
+        const location = locM ? cleanHtml(locM[1]) : "";
+        const empStr = empMatches.join(", ");
+        const combined = `${title} ${location} ${empStr}`.toLowerCase();
+        const isHannoverOrRemote = /hannover|langenhagen|isernhagen|garbsen|laatzen|seelze|lehrte|remote|homeoffice|home-office|\b30\d{3}\b/.test(combined);
+        const isStudentOrPartTime = /werkstudent|minijob|teilzeit|aushilfe|hiwi|studentische|nebenjob/.test(combined);
+        if (!isHannoverOrRemote && !isStudentOrPartTime) continue;
+
+        const isRemote = /remote|homeoffice|home-office/.test(combined);
+        candidates.push({
+          id: makeStableId("stellenanzeigen-de", jobUrl),
+          source: "stellenanzeigen-de",
+          title,
+          company,
+          location: location || (isRemote ? "Remote (Deutschland)" : "Deutschland"),
+          remote: isRemote,
+          url: jobUrl,
+          postedAt: "2000-01-01T00:00:00.000Z", // replaced below via real detail JSON-LD
+          description: [title, company, empStr].filter(Boolean).join(" — "),
+          tags: empMatches
+        });
+      }
+    } catch (err) {
+      console.error(`[Source:stellenanzeigen-de] Failed ${url}:`, err.message);
+    }
+  }
+
+  // Enrich up to 12 matching Hannover/Remote candidates, prioritizing student/part-time tags first
+  const priority = candidates
+    .filter(j => /hannover|langenhagen|isernhagen|garbsen|laatzen|remote|homeoffice|\b30\d{3}\b/i.test(`${j.location} ${j.title}`))
+    .sort((a, b) => {
+      const score = (x) => (/werkstudent|minijob|teilzeit|aushilfe|hiwi|studentische|nebenjob/i.test(`${x.title} ${x.tags.join(" ")}`) ? 2 : 0) + (x.remote ? 1 : 0);
+      return score(b) - score(a);
+    })
+    .slice(0, 12);
+  const enriched = [];
+  await Promise.allSettled(priority.map(async (job) => {
+    try {
+      const r = await fetchWithTimeout(job.url, { headers: getHeaders({ Accept: "text/html" }) }, 8000);
+      if (!r.ok) return;
+      const dt = await r.text();
+      const dateM = dt.match(/datePosted["']?\s*:\s*["']([^"']+)/i);
+      if (dateM) {
+        const parsed = new Date(dateM[1]);
+        if (!Number.isNaN(parsed.getTime())) job.postedAt = parsed.toISOString();
+      }
+      if (/TELECOMMUTE|100\s*%\s*remote|vollständig remote|100\s*%\s*homeoffice/i.test(dt)) {
+        job.remote = true;
+      }
+      enriched.push(job);
+    } catch {}
+  }));
+
+  return enriched;
+}
+
+/**
  * Fetch all requested sources in parallel and deduplicate by URL/ID.
  */
 async function fetchJobsForSources(sourceNames, options = {}) {
@@ -759,6 +849,8 @@ async function fetchJobsForSources(sourceNames, options = {}) {
       tasks.push(fetchRemotive());
     } else if (s === "jobicco") {
       tasks.push(fetchJobicco());
+    } else if (s === "stellenanzeigen-de") {
+      tasks.push(fetchStellenanzeigen());
     }
   }
 
@@ -797,5 +889,6 @@ module.exports = {
   fetchLinkedInGuest,
   fetchRemotive,
   fetchJobicco,
+  fetchStellenanzeigen,
   makeStableId
 };
