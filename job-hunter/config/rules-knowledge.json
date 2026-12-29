@@ -1,6 +1,6 @@
 {
-  "version": "1.0.67",
-  "lastUpdated": "2026-12-29T12:31:04.560Z",
+  "version": "1.0.68",
+  "lastUpdated": "2026-12-29T13:31:10.366Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -77,7 +77,15 @@
         "versicherungsmakler",
         "insurance broker",
         "modern insurance",
-        "moin group"
+        "moin group",
+        "direktbank",
+        "b2b-bank",
+        "bank se",
+        "bank ag",
+        "vermögensverwaltung",
+        "ideenkapital",
+        "investment gmbh",
+        "aon "
       ],
       "alcohol_nightlife": [
         "alkohol",
@@ -171,7 +179,9 @@
         "sexshop",
         "escort",
         "adult entertainment",
-        "onlyfans"
+        "onlyfans",
+        "radiosender",
+        "klassik radio"
       ]
     },
     "needsReviewKeywords": [
@@ -201,8 +211,8 @@
       "kasse",
       "kassierer",
       "tankstelle",
-      "event",
-      "veranstaltung"
+      "eventmanagement",
+      "festival"
     ],
     "halalSafeOverrides": [
       "halal",
@@ -358,6 +368,14 @@
       "projektmanagement",
       "finanzbuchhaltung",
       "operational excellence",
+      "hr administration",
+      "customer enablement",
+      "account management",
+      "seminarmanagement",
+      "personalberatung",
+      "front office",
+      "office & location",
+      "learning development",
       "digitales projektmanagement",
       "buchhaltung",
       "prozessdigitalisierung",
@@ -368,7 +386,8 @@
       "marktkommunikation",
       "immatrikulationsamt",
       "recruiting assistenz",
-      "digitales geschäftszimmer"
+      "digitales geschäftszimmer",
+      "schreibkraft datenerfassung"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
