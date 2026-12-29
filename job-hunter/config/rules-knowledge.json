@@ -1,6 +1,6 @@
 {
-  "version": "1.0.64",
-  "lastUpdated": "2026-12-29T08:01:17.708Z",
+  "version": "1.0.65",
+  "lastUpdated": "2026-12-29T09:01:12.448Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -414,7 +414,8 @@
       "telefonischer kundenservice",
       "innendienst",
       "auftragsbearbeitung",
-      "disponent"
+      "disponent",
+      "telefonist"
     ],
     "data_ai_academic": [
       "datenanalyse",
