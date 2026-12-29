@@ -1,6 +1,6 @@
 {
-  "version": "1.0.68",
-  "lastUpdated": "2026-12-29T13:31:10.366Z",
+  "version": "1.0.69",
+  "lastUpdated": "2026-12-29T21:55:00.000Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -360,7 +360,18 @@
       "microsoft office",
       "schreibkraft",
       "recherche",
-      "assistent",
+      "assistenz administration",
+      "büroassistent",
+      "projektassistent",
+      "teamassistent",
+      "verwaltungsassistent",
+      "managementassistent",
+      "marketingassistent",
+      "e-commerce-assistent",
+      "it-assistent",
+      "studentische assistenz",
+      "assistenz der geschäftsführung",
+      "geschäftsführungsassistenz",
       "dekanat",
       "webteam",
       "mediendidaktik",
