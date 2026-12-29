@@ -1,6 +1,6 @@
 /**
  * Real Job Sources Fetcher for bots/job-hunter (100% Pure Node.js — Zero Browser / Paid API Needed)
- * Supports 12 live sources:
+ * Supports 14 live sources:
  * 1.  luh-studip          — Leibniz Universität Hannover Stud.IP Schwarzes Brett (Shibboleth SSO)
  * 2.  jobicco             — LUH jobicco student job board (jobicco.uni-hannover.de)
  * 3.  luh-uni             — Leibniz Universität Hannover public Jobbörse (uni-hannover.de)
@@ -8,11 +8,13 @@
  * 5.  kleinanzeigen-jobs  — Kleinanzeigen Jobs Hannover (Astro SSR JSON-LD parser)
  * 6.  stepstone           — StepStone.de (Werkstudent / Minijob / Teilzeit Hannover + Remote)
  * 7.  xing-jobs           — XING Jobs (Hannover + Remote)
- * 8.  jobmensa            — Jobmensa student job board (filtered to Hannover / Remote)
+ * 8.  jobmensa            — Jobmensa student job board (studentenjobs/werkstudent Hannover + detail JSON-LD datePosted)
  * 9.  linkedin-guest      — LinkedIn Public Guest Job Search (sorted newest first)
  * 10. arbeitnow           — Arbeitnow Public Job Board API (Germany Tech / Office / Remote)
  * 11. remotive            — Remotive Public Remote Jobs API (filtered to Europe/Worldwide/Germany)
  * 12. stellenanzeigen-de  — Stellenanzeigen.de (Hannover + Werkstudent/Minijob + detail JSON-LD datePosted)
+ * 13. stellenticket-luh   — Official LUH Stellenticket Atom Feed (stellenticket.uni-hannover.de/stellenangebote.atom)
+ * 14. meinpraktikum-de    — MeinPraktikum.de (Hannover & Werkstudent Hannover SSR __NEXT_DATA__)
  */
 
 const crypto = require("crypto");
@@ -511,13 +513,13 @@ async function fetchXingJobs({ queries = ["Werkstudent", "Minijob", "Teilzeit", 
 }
 
 /**
- * Source 7: Jobmensa (Student Jobs — filtered strictly to Hannover or Homeoffice/Remote)
+ * Source 7: Jobmensa (Student Jobs — working Hannover routes + real detail JSON-LD datePosted)
  */
 async function fetchJobmensa() {
-  const results = [];
+  const candidates = [];
   const urls = [
-    "https://www.jobmensa.de/jobs/hannover",
-    "https://www.jobmensa.de/jobs/homeoffice"
+    "https://www.jobmensa.de/studentenjobs/hannover",
+    "https://www.jobmensa.de/werkstudent/hannover"
   ];
   const seen = new Set();
 
@@ -525,6 +527,8 @@ async function fetchJobmensa() {
     try {
       const res = await fetchWithTimeout(pageUrl, { headers: getHeaders() });
       if (!res.ok) continue;
+      // Skip soft-redirect "job-not-found" pages
+      if (res.url && res.url.includes("job-not-found")) continue;
       const html = await res.text();
       const slugRegex = /\/jobs\/(?:ex|in)\/([a-z0-9-]+-[a-z0-9]{6,})/gi;
       let m;
@@ -533,11 +537,11 @@ async function fetchJobmensa() {
         const slug = m[1];
         if (seen.has(rel)) continue;
         // Jobmensa returns fallback nationwide jobs too; keep only Hannover or Remote/Homeoffice slugs
-        const isRelevant = /hannover|remote|homeoffice|home-office|online/i.test(slug);
+        const isRelevant = /hannover|remote|homeoffice|home-office|langenhagen|garbsen|laatzen|isernhagen|seelze|lehrte/i.test(slug);
         if (!isRelevant) continue;
         seen.add(rel);
 
-        const isRemote = /remote|homeoffice|home-office|online/i.test(slug);
+        const isRemote = /remote|homeoffice|home-office/i.test(slug);
         const prettyTitle = slug
           .replace(/-[a-z0-9]{6,}$/, "")
           .replace(/-m-w-d/gi, " (m/w/d)")
@@ -545,25 +549,57 @@ async function fetchJobmensa() {
           .replace(/\s+/g, " ")
           .trim();
 
-        results.push({
+        candidates.push({
           id: makeStableId("jobmensa", rel),
           source: "jobmensa",
           sourceLabel: "Jobmensa",
           title: prettyTitle.charAt(0).toUpperCase() + prettyTitle.slice(1),
           company: "Jobmensa Arbeitgeber",
-          location: /hannover/i.test(slug) ? "Hannover" : "Remote (Deutschland)",
+          location: /hannover/i.test(slug) ? "Hannover" : (isRemote ? "Remote (Deutschland)" : "Region Hannover"),
           remote: isRemote,
           url: `https://www.jobmensa.de${rel}`,
-          postedAt: new Date().toISOString(),
-          description: `Jobmensa Studentenjob: ${prettyTitle}`,
-          tags: ["Jobmensa", "Werkstudent", isRemote ? "Remote" : "Hannover"]
+          postedAt: "2000-01-01T00:00:00.000Z", // replaced below via real detail JSON-LD datePosted
+          description: "",
+          tags: ["Jobmensa", ...(isRemote ? ["Remote"] : ["Hannover"])]
         });
       }
     } catch (err) {
       console.error(`[Source:jobmensa] Failed ${pageUrl}:`, err.message);
     }
   }
-  return results;
+
+  // Enrich up to 12 Hannover/Remote items with real JSON-LD title, company, description & datePosted
+  const enriched = [];
+  await Promise.allSettled(candidates.slice(0, 12).map(async (job) => {
+    try {
+      const r = await fetchWithTimeout(job.url, { headers: getHeaders({ Accept: "text/html" }) }, 8000);
+      if (!r.ok) return;
+      const html = await r.text();
+      const ldMatch = html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi) || [];
+      for (const block of ldMatch) {
+        if (!/JobPosting/i.test(block)) continue;
+        const rawJson = block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
+        try {
+          const ld = JSON.parse(rawJson);
+          if (ld.datePosted) {
+            const parsed = new Date(ld.datePosted);
+            if (!Number.isNaN(parsed.getTime())) job.postedAt = parsed.toISOString();
+          }
+          if (ld.title) job.title = cleanHtml(ld.title);
+          if (ld.hiringOrganization?.name) job.company = cleanHtml(ld.hiringOrganization.name);
+          if (ld.description) job.description = cleanHtml(ld.description).slice(0, 800);
+          if (ld.jobLocationType === "TELECOMMUTE") job.remote = true;
+          const city = ld.jobLocation?.address?.addressLocality || ld.jobLocation?.[0]?.address?.addressLocality;
+          const plz = ld.jobLocation?.address?.postalCode || ld.jobLocation?.[0]?.address?.postalCode;
+          if (city) job.location = `${plz || ""} ${cleanHtml(city)}`.trim();
+        } catch {}
+      }
+      if (!job.description) job.description = `${job.title} (${job.location})`;
+      if (job.postedAt !== "2000-01-01T00:00:00.000Z") enriched.push(job);
+    } catch {}
+  }));
+
+  return enriched;
 }
 
 /**
@@ -820,6 +856,135 @@ async function fetchStellenanzeigen() {
 }
 
 /**
+ * Source 13: Stellenticket Leibniz Universität Hannover (Official Atom Feed)
+ * Pure XML, zero auth/Cloudflare, real <published> timestamps, real <author><name> company names.
+ */
+async function fetchStellenticketLuh() {
+  const results = [];
+  const feedUrl = "https://stellenticket.uni-hannover.de/stellenangebote.atom";
+  const seen = new Set();
+
+  try {
+    const res = await fetchWithTimeout(feedUrl, {
+      headers: getHeaders({ Accept: "application/atom+xml, application/xml, text/xml" })
+    }, 15000);
+    if (!res.ok) return results;
+    const xml = await res.text();
+    const entries = xml.split(/<entry>/i).slice(1);
+
+    for (const entry of entries) {
+      const linkM = entry.match(/<link[^>]+href="([^"]+)"/i);
+      const titleM = entry.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      const pubM = entry.match(/<published[^>]*>([\s\S]*?)<\/published>/i) || entry.match(/<updated[^>]*>([\s\S]*?)<\/updated>/i);
+      const authorM = entry.match(/<author>[\s\S]*?<name[^>]*>([\s\S]*?)<\/name>[\s\S]*?<\/author>/i);
+      const sumM = entry.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i);
+
+      if (!linkM || !titleM || !pubM) continue;
+      const jobUrl = decodeEntities(linkM[1]).trim();
+      if (!jobUrl || seen.has(jobUrl)) continue;
+      seen.add(jobUrl);
+
+      const parsedDate = new Date(pubM[1].trim());
+      if (Number.isNaN(parsedDate.getTime())) continue;
+
+      const title = cleanHtml(titleM[1]);
+      if (!title || title.length < 4) continue;
+      const company = authorM ? cleanHtml(authorM[1]) : "Stellenticket LUH Arbeitgeber";
+      const summary = sumM ? cleanHtml(decodeEntities(sumM[1])).slice(0, 900) : "";
+      const isRemote = /100\s*%\s*remote|homeoffice|home office|remote|ortsunabhängig/i.test(`${title} ${summary}`);
+      const isHiwi = /hilfskraft|hilfskräfte|hiwi|studentisch|tutor/i.test(title);
+      const isWerkstudent = /werkstudent/i.test(title);
+
+      results.push({
+        id: makeStableId("stellenticket-luh", jobUrl),
+        source: "stellenticket-luh",
+        sourceLabel: "Stellenticket LUH",
+        title,
+        company,
+        location: "Hannover",
+        remote: isRemote,
+        url: jobUrl,
+        postedAt: parsedDate.toISOString(),
+        description: summary || title,
+        tags: [
+          "Stellenticket",
+          "LUH",
+          ...(isHiwi ? ["HiWi", "Studentische Hilfskraft"] : []),
+          ...(isWerkstudent ? ["Werkstudent"] : [])
+        ]
+      });
+    }
+  } catch (err) {
+    console.error("[Source:stellenticket-luh] Failed:", err.message);
+  }
+  return results;
+}
+
+/**
+ * Source 14: MeinPraktikum.de (Hannover & Werkstudent Hannover SSR __NEXT_DATA__)
+ * Pure JSON embedded in SSR HTML, zero auth/Cloudflare, real createdAt ISO dates.
+ */
+async function fetchMeinPraktikum() {
+  const urls = [
+    "https://www.meinpraktikum.de/stadt/hannover",
+    "https://www.meinpraktikum.de/werkstudent-hannover"
+  ];
+  const results = [];
+  const seen = new Set();
+
+  for (const pageUrl of urls) {
+    try {
+      const res = await fetchWithTimeout(pageUrl, { headers: getHeaders({ Accept: "text/html" }) }, 12000);
+      if (!res.ok) continue;
+      const html = await res.text();
+      const ndMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+      if (!ndMatch) continue;
+      const json = JSON.parse(ndMatch[1]);
+      const items = json?.props?.pageProps?.result?.initialResults?.results;
+      if (!Array.isArray(items)) continue;
+
+      for (const item of items) {
+        if (!item || !item.title || !item.createdAt) continue;
+        const parsedDate = new Date(item.createdAt);
+        if (Number.isNaN(parsedDate.getTime())) continue;
+
+        const vacs = Array.isArray(item.vacancies) ? item.vacancies : [];
+        const hanVac = vacs.find(v => /hannover|langenhagen|garbsen|laatzen|isernhagen|seelze|lehrte/i.test(v?.city || "")) || vacs[0];
+        if (!hanVac || !hanVac.slug) continue;
+
+        const jobUrl = `https://www.meinpraktikum.de/stellen/${hanVac.slug}`;
+        if (seen.has(jobUrl)) continue;
+        seen.add(jobUrl);
+
+        const city = hanVac.city || (Array.isArray(item.vacancies_city) ? item.vacancies_city[0] : "Hannover");
+        const company = cleanHtml(item.companyDisplayName || item.companyName || "MeinPraktikum Arbeitgeber");
+        const descClean = cleanHtml(String(item.description || "").replace(/^[#*>\-\s]+/gm, " ")).slice(0, 900);
+        const typeTags = (Array.isArray(item.internship_type) ? item.internship_type : [])
+          .filter(t => typeof t === "string" && t.length > 1 && t.length < 40);
+        const isRemote = /100\s*%\s*remote|full[\s-]*remote|komplett\s*im\s*home[\s-]*office|homeoffice|home office/i.test(`${item.title} ${descClean}`);
+
+        results.push({
+          id: makeStableId("meinpraktikum-de", jobUrl),
+          source: "meinpraktikum-de",
+          sourceLabel: "MeinPraktikum.de",
+          title: cleanHtml(item.title),
+          company,
+          location: city || "Hannover",
+          remote: isRemote,
+          url: jobUrl,
+          postedAt: parsedDate.toISOString(),
+          description: descClean || cleanHtml(item.title),
+          tags: ["MeinPraktikum", ...typeTags]
+        });
+      }
+    } catch (err) {
+      console.error(`[Source:meinpraktikum-de] Failed ${pageUrl}:`, err.message);
+    }
+  }
+  return results;
+}
+
+/**
  * Fetch all requested sources in parallel and deduplicate by URL/ID.
  */
 async function fetchJobsForSources(sourceNames, options = {}) {
@@ -851,6 +1016,10 @@ async function fetchJobsForSources(sourceNames, options = {}) {
       tasks.push(fetchJobicco());
     } else if (s === "stellenanzeigen-de") {
       tasks.push(fetchStellenanzeigen());
+    } else if (s === "stellenticket-luh") {
+      tasks.push(fetchStellenticketLuh());
+    } else if (s === "meinpraktikum-de") {
+      tasks.push(fetchMeinPraktikum());
     }
   }
 
@@ -890,5 +1059,7 @@ module.exports = {
   fetchRemotive,
   fetchJobicco,
   fetchStellenanzeigen,
+  fetchStellenticketLuh,
+  fetchMeinPraktikum,
   makeStableId
 };
