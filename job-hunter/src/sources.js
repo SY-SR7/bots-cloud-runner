@@ -363,7 +363,7 @@ async function fetchStepstone({ urls } = {}) {
           if (cleanedCmp && !cleanedCmp.includes("{") && cleanedCmp.length < 80) company = cleanedCmp;
         }
 
-        let location = pageUrl.includes("homeoffice") ? "Remote (Deutschland)" : "Hannover";
+        let location = pageUrl.includes("homeoffice") ? "Deutschland (Standort prüfen)" : "Hannover";
         const locMatch = inner.match(/data-at="job-item-location"[^>]*>([\s\S]*?)<\/(?:a|span|div)>/i);
         if (locMatch) {
           const cleanedLoc = cleanHtml(locMatch[1]);
@@ -372,8 +372,8 @@ async function fetchStepstone({ urls } = {}) {
 
         const timeMatch = inner.match(/datetime="([^"]+)"/i);
         const postedAt = timeMatch ? new Date(timeMatch[1]).toISOString() : new Date().toISOString();
-        const isRemote = /100\s*%\s*remote|full[\s-]*remote|komplett\s*remote|komplett\s*im\s*homeoffice|ausschließlich\s*remote|ortsunabhängig/i.test(`${title} ${location} ${stripped}`);
-        const needsDetailVerify = pageUrl.includes("homeoffice") || company === "StepStone Arbeitgeber";
+        const isRemote = /100\s*%\s*remote|full[\s-]*remote|komplett\s*remote|komplett\s*im\s*homeoffice|ausschließlich\s*remote|ortsunabhängig/i.test(`${title} ${stripped}`);
+        const needsDetailVerify = pageUrl.includes("homeoffice") || company === "StepStone Arbeitgeber" || location.includes("Standort prüfen");
 
         results.push({
           id: makeStableId("stepstone", jobId),
@@ -987,6 +987,86 @@ async function fetchMeinPraktikum() {
 }
 
 /**
+ * Source 15: MTU Maintenance Hannover Career Board (direct HTML + real JSON-LD datePosted)
+ * Catches long-running Werkstudent/Praktikum roles in Langenhagen even after XING/LinkedIn drop them.
+ * Checks top newest job IDs for real HTTP 200 (skips dead 404 listings) and real datePosted.
+ */
+async function fetchMtuHannover({ maxDetails = 12 } = {}) {
+  const results = [];
+  const seen = new Set();
+  const listUrl = "https://www.mtu.de/de/karriere/jobboerse/";
+
+  try {
+    const res = await fetchWithTimeout(listUrl, { headers: getHeaders({ Accept: "text/html" }) }, 15000);
+    if (!res.ok) return results;
+    const html = await res.text();
+
+    const candidates = [];
+    const re = /<div class="jobs-list__item"([^>]*)>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(html)) !== null) {
+      const attrs = m[1];
+      const body = m[2];
+      const getAttr = (name) => (attrs.match(new RegExp(`${name}="([^"]*)"`, "i")) || [])[1] || "";
+      const rawId = getAttr("data-job-id");
+      const numId = parseInt((rawId.match(/^(\d+)/) || [])[1] || "0", 10);
+      const title = decodeEntities(getAttr("data-title")).trim();
+      const category = decodeEntities(getAttr("data-category")).trim();
+      const loc = decodeEntities(getAttr("data-location")).trim();
+      const tg = decodeEntities(getAttr("data-target-group")).trim();
+      const href = decodeEntities((body.match(/href="([^"]+)"/i) || [])[1] || "");
+
+      if (!href || !numId || seen.has(numId)) continue;
+      if (!/hannover/i.test(loc)) continue;
+      if (!/student|intern/i.test(`${tg} ${title}`)) continue;
+      seen.add(numId);
+      candidates.push({ numId, title, category, href });
+    }
+
+    candidates.sort((a, b) => b.numId - a.numId);
+
+    for (const c of candidates.slice(0, maxDetails)) {
+      try {
+        const dRes = await fetchWithTimeout(c.href, { headers: getHeaders({ Accept: "text/html" }) }, 10000);
+        if (!dRes.ok) continue; // skip dead 404 entries still lingering on index
+        const dHtml = await dRes.text();
+
+        const dpMatch = dHtml.match(/"datePosted"\s*:\s*"([^"]+)"/i);
+        if (!dpMatch) continue;
+        const parsedDate = new Date(dpMatch[1]);
+        if (Number.isNaN(parsedDate.getTime())) continue;
+
+        const mainHtml = (dHtml.match(/<main[\s\S]*?<\/main>/i) || [""])[0];
+        const desc = cleanHtml(mainHtml).slice(0, 1200);
+        const sapMatch = dHtml.match(/career_job_req_id=(\d+)/);
+        const applyUrl = sapMatch
+          ? `https://career55.sapsf.eu/career?company=mtuaeroeng&career_job_req_id=${sapMatch[1]}&career_ns=job_application&lang=de_DE`
+          : c.href;
+
+        results.push({
+          id: makeStableId("mtu-hannover", String(c.numId)),
+          source: "mtu-hannover",
+          sourceLabel: "MTU Maintenance Hannover",
+          title: c.title,
+          company: "MTU Maintenance Hannover GmbH",
+          location: "Hannover-Langenhagen",
+          remote: /100\s*%\s*remote|full[\s-]*remote|ausschließlich\s*remote/i.test(desc),
+          url: c.href,
+          applyUrl,
+          postedAt: parsedDate.toISOString(),
+          description: desc || `${c.title} (${c.category})`,
+          tags: ["MTU", "Hannover-Langenhagen", ...(c.category ? [c.category] : [])]
+        });
+        await new Promise(r => setTimeout(r, 120));
+      } catch {}
+    }
+  } catch (err) {
+    console.error("[Source:mtu-hannover] Failed:", err.message);
+  }
+  return results;
+}
+
+/**
  * Fetch all requested sources in parallel and deduplicate by URL/ID.
  */
 async function fetchJobsForSources(sourceNames, options = {}) {
@@ -1022,6 +1102,8 @@ async function fetchJobsForSources(sourceNames, options = {}) {
       tasks.push(fetchStellenticketLuh());
     } else if (s === "meinpraktikum-de") {
       tasks.push(fetchMeinPraktikum());
+    } else if (s === "mtu-hannover") {
+      tasks.push(fetchMtuHannover(options.mtu || {}));
     }
   }
 
@@ -1063,5 +1145,6 @@ module.exports = {
   fetchStellenanzeigen,
   fetchStellenticketLuh,
   fetchMeinPraktikum,
+  fetchMtuHannover,
   makeStableId
 };
