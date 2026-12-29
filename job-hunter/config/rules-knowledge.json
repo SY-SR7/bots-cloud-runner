@@ -1,6 +1,6 @@
 {
-  "version": "1.0.63",
-  "lastUpdated": "2026-12-29T06:31:59.314Z",
+  "version": "1.0.64",
+  "lastUpdated": "2026-12-29T08:01:17.708Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -367,7 +367,8 @@
       "toolentwicklung",
       "marktkommunikation",
       "immatrikulationsamt",
-      "recruiting assistenz"
+      "recruiting assistenz",
+      "digitales geschäftszimmer"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
