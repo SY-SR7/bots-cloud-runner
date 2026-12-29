@@ -1,6 +1,6 @@
 {
-  "version": "1.0.59",
-  "lastUpdated": "2026-12-28T21:31:22.621Z",
+  "version": "1.0.60",
+  "lastUpdated": "2026-12-29T00:31:41.241Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -366,7 +366,8 @@
       "sachbearbeiterin",
       "toolentwicklung",
       "marktkommunikation",
-      "immatrikulationsamt"
+      "immatrikulationsamt",
+      "recruiting assistenz"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
