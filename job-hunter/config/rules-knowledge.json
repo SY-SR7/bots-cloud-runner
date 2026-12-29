@@ -1,6 +1,6 @@
 {
-  "version": "1.0.65",
-  "lastUpdated": "2026-12-29T09:01:12.448Z",
+  "version": "1.0.67",
+  "lastUpdated": "2026-12-29T12:31:04.560Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -415,7 +415,8 @@
       "innendienst",
       "auftragsbearbeitung",
       "disponent",
-      "telefonist"
+      "telefonist",
+      "terminvereinbarung"
     ],
     "data_ai_academic": [
       "datenanalyse",
@@ -587,7 +588,8 @@
     "springe",
     "neustadt am rübenberge",
     "hildesheim",
-    "region hannover"
+    "region hannover",
+    "munich"
   ],
   "ownerSkillBoosts": [
     "typescript",
