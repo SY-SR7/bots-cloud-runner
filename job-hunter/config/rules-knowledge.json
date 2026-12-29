@@ -1,6 +1,6 @@
 {
-  "version": "1.0.60",
-  "lastUpdated": "2026-12-29T00:31:41.241Z",
+  "version": "1.0.61",
+  "lastUpdated": "2026-12-29T01:31:12.509Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -554,7 +554,8 @@
     "deutschlandweit",
     "bundesweit",
     "überall in deutschland",
-    "remote work"
+    "remote work",
+    "von überall in deutschland"
   ],
   "hannoverLocationKeywords": [
     "hannover",
