@@ -611,9 +611,10 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
   const tprSeconds = Math.max(86400, Math.min(1209600, Math.ceil((maxAgeDays || 1.5) * 86400)));
 
   for (const q of queries) {
-    // Fetch BOTH page 1 (start=0) AND page 2 (start=25) so zero newly-posted jobs ever get bumped off!
-    for (const startOffset of [0, 25]) {
+    // LinkedIn guest API returns 10 cards per page; paginate 0, 10, 20 with polite spacing to avoid HTTP 429 & never skip #11–#25
+    for (const startOffset of [0, 10, 20]) {
       try {
+        if (startOffset > 0) await new Promise(r => setTimeout(r, 650));
         const params = new URLSearchParams({
           keywords: q,
           location,
@@ -623,6 +624,7 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
         });
         const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
         const res = await fetchWithTimeout(url, { headers: getHeaders() });
+        if (res.status === 429) break;
         if (!res.ok) continue;
         const html = await res.text();
         const cards = html.split(/<li>/i).slice(1);
