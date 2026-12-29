@@ -325,7 +325,7 @@ class JobRulesEngine {
     // Prevent physical jobs (e.g. "Reinigungskraft für Büro", "Kundenservice und Lager", "Anhängerservice")
     // from leaking into job-computer-field unless title explicitly signals real IT/software/design/digital work
     const physicalNonComputerTitle = /(reinigungskraft|putzhilfe|gebäudereinigung|hausmeister|fahrzeugpfleger|anhängerservice|lagerhelfer|lagermitarbeiter|kommissionier|staplerfahrer|kurierfahrer|auslieferungsfahrer|zusteller|umzugshelfer|küchenhilfe|küchenhelfer|gärtner|und\s*lager|im\s*lager|im\s*verkauf|warenverräumung)/i;
-    const realTechTitle = /(software|entwickler|developer|informatik|it[\s-]|web|frontend|backend|full[\s-]*stack|data|daten|ki\b|ai\b|design|grafik|video|social\s*media|seo|e-commerce|onlineshop|sap|devops|qa\b|helpdesk|support\s*specialist|backoffice|sachbearbeiter)/i;
+    const realTechTitle = /\b(?:software|entwickler|developer|informatik|it\b|web|frontend|backend|full[\s-]*stack|data\b|daten|ki\b|ai\b|design|grafik|video|social\s*media|seo\b|e-commerce|onlineshop|sap\b|devops|qa\b|helpdesk|support\s*specialist|backoffice|sachbearbeiter)/i;
     if (physicalNonComputerTitle.test(titleNorm) && !realTechTitle.test(titleNorm)) {
       computer.isComputerWork = false;
       computer.confidence = "NONE";
@@ -375,7 +375,7 @@ class JobRulesEngine {
     }
 
     // Slight boost for university jobs
-    if (job.source === "luh-uni") {
+    if (job.source === "luh-uni" || job.source === "stellenticket-luh") {
       score += 8;
       diagnostics.reasons.push("LUH University Portal 🎓");
     }
