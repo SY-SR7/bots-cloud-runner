@@ -324,7 +324,7 @@ class JobRulesEngine {
     const computer = this.classifyComputerWork(job, knowledge);
     // Prevent physical jobs (e.g. "Reinigungskraft für Büro", "Kundenservice und Lager", "Anhängerservice")
     // from leaking into job-computer-field unless title explicitly signals real IT/software/design/digital work
-    const physicalNonComputerTitle = /(reinigungskraft|putzhilfe|gebäudereinigung|hausmeister|fahrzeugpfleger|anhängerservice|lagerhelfer|lagermitarbeiter|kommissionier|staplerfahrer|kurierfahrer|auslieferungsfahrer|zusteller|umzugshelfer|küchenhilfe|küchenhelfer|gärtner|und\s*lager|im\s*lager|im\s*verkauf|warenverräumung)/i;
+    const physicalNonComputerTitle = /(reinigungskraft|putzhilfe|gebäudereinigung|hausmeister|fahrzeugpfleger|anhängerservice|lagerhelfer|lagermitarbeiter|kommissionier|staplerfahrer|kurierfahrer|auslieferungsfahrer|zusteller|umzugshelfer|küchenhilfe|küchenhelfer|gärtner|und\s*lager|im\s*lager|im\s*verkauf|warenverräumung|operationstechnisch|anästhesietechnisch|medizinische[rn]?\s*fachangestellt|zahnmedizinische[rn]?\s*fachangestellt|tiermedizinische[rn]?\s*fachangestellt|pharmazeutisch[\s-]*technisch|krankenpfleg|altenpfleg|notfallsanitäter|rettungssanitäter|physiotherap|ergotherap|hebamme|pflegehelfer|pflegeassistent|\bota\b|\bata\b|\bmfa\b|\bzfa\b)/i;
     const realTechTitle = /\b(?:software|entwickler|developer|informatik|it\b|web|frontend|backend|full[\s-]*stack|data\b|daten|ki\b|ai\b|design|grafik|video|social\s*media|seo\b|e-commerce|onlineshop|sap\b|devops|qa\b|helpdesk|support\s*specialist|backoffice|sachbearbeiter)/i;
     if (physicalNonComputerTitle.test(titleNorm) && !realTechTitle.test(titleNorm)) {
       computer.isComputerWork = false;
