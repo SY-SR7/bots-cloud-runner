@@ -610,7 +610,10 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
   const seen = new Set();
   const tprSeconds = Math.max(86400, Math.min(1209600, Math.ceil((maxAgeDays || 1.5) * 86400)));
 
-  for (const q of queries) {
+  let rateLimited = false;
+  for (let qi = 0; qi < queries.length && !rateLimited; qi++) {
+    const q = queries[qi];
+    if (qi > 0) await new Promise(r => setTimeout(r, 450));
     // LinkedIn guest API returns 10 cards per page; paginate 0, 10, 20 with polite spacing to avoid HTTP 429 & never skip #11–#25
     for (const startOffset of [0, 10, 20]) {
       try {
@@ -624,7 +627,10 @@ async function fetchLinkedInGuest({ queries = ["Werkstudent Informatik", "IT Sup
         });
         const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
         const res = await fetchWithTimeout(url, { headers: getHeaders() });
-        if (res.status === 429) break;
+        if (res.status === 429) {
+          rateLimited = true; // stop hammering LinkedIn immediately for the rest of this scan
+          break;
+        }
         if (!res.ok) continue;
         const html = await res.text();
         const cards = html.split(/<li>/i).slice(1);
