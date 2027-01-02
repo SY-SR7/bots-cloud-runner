@@ -1,7 +1,7 @@
 {
-  "version": "1.0.76",
-  "lastUpdated": "2027-01-02T06:03:32.899Z",
-  "updatedBy": "ai-agent",
+  "version": "1.0.77",
+  "lastUpdated": "2027-01-02T08:30:00.000Z",
+  "updatedBy": "owner-preference",
   "haramCompliance": {
     "strictRejectCategories": {
       "riba_banking_insurance": [
@@ -184,6 +184,21 @@
         "radiosender",
         "klassik radio",
         "video drehen"
+      ],
+      "defense_military_and_tax": [
+        "bundeswehr",
+        "bwi gmbh",
+        "rüstungsindustrie",
+        "rüstungskonzern",
+        "waffenproduktion",
+        "militär",
+        "steuerkanzlei",
+        "steuerberatung",
+        "steuerberater",
+        "steuerbüro",
+        "steuerfachangestellte",
+        "steuerfachwirt",
+        "steuererklärung"
       ]
     },
     "needsReviewKeywords": [
