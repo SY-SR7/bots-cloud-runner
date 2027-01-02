@@ -1,6 +1,6 @@
 {
-  "version": "1.0.70",
-  "lastUpdated": "2026-12-31T14:35:00.000Z",
+  "version": "1.0.71",
+  "lastUpdated": "2027-01-02T00:35:53.465Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -85,7 +85,8 @@
         "vermögensverwaltung",
         "ideenkapital",
         "investment gmbh",
-        "aon "
+        "aon ",
+        "sparda-bank"
       ],
       "alcohol_nightlife": [
         "alkohol",
