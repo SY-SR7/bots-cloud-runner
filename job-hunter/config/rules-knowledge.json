@@ -1,6 +1,6 @@
 {
-  "version": "1.0.71",
-  "lastUpdated": "2027-01-02T00:35:53.465Z",
+  "version": "1.0.73",
+  "lastUpdated": "2027-01-02T04:40:36.299Z",
   "updatedBy": "ai-agent",
   "haramCompliance": {
     "strictRejectCategories": {
@@ -334,7 +334,8 @@
       "gestaltung",
       "mediendidaktik",
       "channel management",
-      "illustration"
+      "illustration",
+      "video drehen"
     ],
     "office_backoffice_admin": [
       "büro",
@@ -399,7 +400,8 @@
       "immatrikulationsamt",
       "recruiting assistenz",
       "digitales geschäftszimmer",
-      "schreibkraft datenerfassung"
+      "schreibkraft datenerfassung",
+      "bestandskundenservice"
     ],
     "ecommerce_digital_marketing": [
       "e-commerce",
